@@ -228,3 +228,7 @@ __marimo__/
 *.zip
 
 dataset/
+
+.venv/ 
+
+__pycache__/

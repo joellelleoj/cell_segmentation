@@ -11,8 +11,7 @@ load_dotenv()
 dataset_val_path = os.getenv('DATASET_VAL')
 dataset_train_path = os.getenv('DATASET_TRAIN')
 
-
-
+# test related variables check for amount of images/masks
 
 class Dataset:
     """Loads images and masks from a directory."""
@@ -22,18 +21,15 @@ class Dataset:
         if os.path.isdir(self.dataset_root):
             self.images_path = os.path.join(root, 'imgs')
             self.mask_path = os.path.join(root, 'masks')
-            image_tensor, mask_tensor = self.create_tensors()
+            self.image_tensor, self.mask_tensor = self.create_tensors()
             # if(runTests(images)):
-            print(image_tensor.shape)
-            print(image_tensor.dtype)
-            print(mask_tensor.shape)
-            print(mask_tensor.dtype)
+            #     pass
         else:
             raise AttributeError(
                 "Invald root path to your dataset. Maybe try an absolute path in your .env?")
     # TO-DO: Override index operator
     def __getitem__(self, index):
-        """Return image and mask for the given index (not implemented yet)."""
+        """Return image and mask for the given index."""
 
     def print_directories(self):
         """Print the file names of both directories."""
@@ -59,20 +55,32 @@ class Dataset:
                 mask = torch.from_numpy(np.load(mask_file))
                 tmp_tensor_mask.append(mask.to(torch.float32))
             mask_tensor = torch.stack(tmp_tensor_mask)
+            mask_tensor = mask_tensor.permute(0,3,1,2)
                         
         return image_tensor, mask_tensor
 
-    def run_tests(self):
+    def basic_data_tests(self):
         """Placeholder for tests."""
 
-        # for j in os.walk(self.mask_path):
-        #      mask = os.path.join(self.images_path, i)
+        passed = True
 
-       #
-        # Might be useful later
-        # torchvision.transforms.ToTensor(),
-        # torchvision.transforms.Normalize((0.1307,), (0.3081,)
+        _, _, files = next(os.walk(self.images_path))
+        num_images = len(files)
+        _, _, files = next(os.walk(self.mask_path))
+        num_masks = len(files)
 
+        if (
+            num_images != num_masks
+            or self.image_tensor.shape[0] != num_images
+            or self.mask_tensor.shape[0] != num_masks
+            or self.image_tensor.dtype != torch.float32
+            or self.mask_tensor.dtype != torch.float32
+            or self.image_tensor.ndim != 4
+            or self.mask_tensor.ndim != 4
+            or self.image_tensor.shape[2:] != self.mask_tensor.shape[2:]
+        ):
+            passed = False
+        return passed
 
 if __name__ == '__main__':
     # initialize dataset objects

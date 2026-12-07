@@ -29,7 +29,7 @@ class Dataset:
     # TO-DO: Override index operator
     def __getitem__(self, index):
         """Return image and mask for the given index."""
-
+        return self.image_tensor[index], self.mask_tensor[index]
     def print_directories(self):
         """Print the file names of both directories."""
         for x in [self.images_path, self.mask_path]:
@@ -54,7 +54,7 @@ class Dataset:
                 mask = torch.from_numpy(np.load(mask_file))
                 tmp_tensor_mask.append(mask.to(torch.float32))
             mask_tensor = torch.stack(tmp_tensor_mask)
-            mask_tensor = mask_tensor.permute(0,3,1,2)  
+            mask_tensor = mask_tensor.permute(0,3,1,2)
         return image_tensor, mask_tensor
 
     def check_dataset(self):

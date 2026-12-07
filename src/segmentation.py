@@ -59,33 +59,36 @@ class Dataset:
                         
         return image_tensor, mask_tensor
 
-    def basic_data_tests(self):
-        """Placeholder for tests."""
+def test_dataset(dataset):
+    """Check file counts, dtype and shapes of the loaded tensors."""
+    images, masks = dataset.image_tensor, dataset.mask_tensor
+    _, _, img_files = next(os.walk(dataset.images_path))
+    _, _, mask_files = next(os.walk(dataset.mask_path))
 
-        passed = True
+    assert len(img_files) == len(mask_files), (
+        f"Different number of files: {len(img_files)} images, {len(mask_files)} masks")
+    assert images.shape[0] == len(img_files), (
+        f"Image tensor has {images.shape[0]} entries for {len(img_files)} files")
+    assert masks.shape[0] == len(mask_files), (
+        f"Mask tensor has {masks.shape[0]} entries for {len(mask_files)} files")
 
-        _, _, files = next(os.walk(self.images_path))
-        num_images = len(files)
-        _, _, files = next(os.walk(self.mask_path))
-        num_masks = len(files)
+    assert images.dtype == torch.float32, f"Expected float32 images, got {images.dtype}"
+    assert masks.dtype == torch.float32, f"Expected float32 masks, got {masks.dtype}"
 
-        if (
-            num_images != num_masks
-            or self.image_tensor.shape[0] != num_images
-            or self.mask_tensor.shape[0] != num_masks
-            or self.image_tensor.dtype != torch.float32
-            or self.mask_tensor.dtype != torch.float32
-            or self.image_tensor.ndim != 4
-            or self.mask_tensor.ndim != 4
-            or self.image_tensor.shape[2:] != self.mask_tensor.shape[2:]
-        ):
-            passed = False
-        return passed
+    assert images.ndim == 4, f"Images must be (N, C, H, W), got {tuple(images.shape)}"
+    assert masks.ndim == 4, f"Masks must be (N, C, H, W), got {tuple(masks.shape)}"
+    assert images.shape[2:] == masks.shape[2:], (
+        f"Spatial size differs: images {tuple(images.shape[2:])}, masks {tuple(masks.shape[2:])}")
+
+    print("All dataset checks passed.")
+
 
 if __name__ == '__main__':
     # initialize dataset objects
     dataset_train = Dataset(dataset_train_path)
     dataset_val = Dataset(dataset_val_path)
+    test_dataset(dataset_train)
+    test_dataset(dataset_val)
 
 
 # Tasks data

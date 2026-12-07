@@ -4,6 +4,7 @@ from dotenv import load_dotenv
 import torch
 from PIL import Image
 import torchvision.transforms.v2 as T
+import numpy as np
 
 load_dotenv()
 
@@ -11,23 +12,25 @@ dataset_val_path = os.getenv('DATASET_VAL')
 dataset_train_path = os.getenv('DATASET_TRAIN')
 
 
+
+
 class Dataset:
-    """Loads images and masks from a root directory."""
+    """Loads images and masks from a directory."""
 
     def __init__(self, root):
         self.dataset_root = root
         if os.path.isdir(self.dataset_root):
             self.images_path = os.path.join(root, 'imgs')
             self.mask_path = os.path.join(root, 'masks')
-            image_tensor = self.create_tensors()
+            image_tensor, mask_tensor = self.create_tensors()
             # if(runTests(images)):
             print(image_tensor.shape)
             print(image_tensor.dtype)
-
+            print(mask_tensor.shape)
+            print(mask_tensor.dtype)
         else:
             raise AttributeError(
                 "Invald root path to your dataset. Maybe try an absolute path in your .env?")
-   
     # TO-DO: Override index operator
     def __getitem__(self, index):
         """Return image and mask for the given index (not implemented yet)."""
@@ -40,14 +43,24 @@ class Dataset:
 
     def create_tensors(self):
         """Load all images and stack them into one tensor."""
-        tmp_tensor = []
+        tmp_tensor_img = []
+        tmp_tensor_mask = []
+        to_image = T.ToImage()
+        to_float = T.ToDtype(torch.float32, scale=True)
+
         for _, _, fnames in os.walk(self.images_path):
             for f in fnames:
-                image = Image.open(f)
-                to_tensor = T.ToTensor()
-                tmp_tensor.append(to_tensor(image))
-            image_tensor = torch.stack(tmp_tensor, dim=0)
-        return image_tensor
+                image = Image.open(os.path.join(self.images_path, f))
+                tmp_tensor_img.append(to_float(to_image(image)))
+            image_tensor = torch.stack(tmp_tensor_img, dim=0)
+        for _, _, fnames in os.walk(self.mask_path):
+            for f in fnames:
+                mask_file = os.path.join(self.mask_path, f)
+                mask = torch.from_numpy(np.load(mask_file))
+                tmp_tensor_mask.append(mask.to(torch.float32))
+            mask_tensor = torch.stack(tmp_tensor_mask)
+                        
+        return image_tensor, mask_tensor
 
     def run_tests(self):
         """Placeholder for tests."""

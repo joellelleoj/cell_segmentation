@@ -6,8 +6,24 @@
 python3 -m venv .venv
 source .venv/bin/activate    # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-cp .env.example .env         # adjust DATASET_ROOT
+cp example.env .env          # set DATASET_TRAIN and DATASET_VAL
 ```
+
+## Dataset
+
+The dataset is not part of the repo (`dataset/` is git-ignored). Get it from the course materials and place it like this:
+
+```
+dataset/
+├── train/
+│   ├── imgs/
+│   └── masks/
+└── val/
+    ├── imgs/
+    └── masks/
+```
+
+In `.env`, set `DATASET_TRAIN` and `DATASET_VAL` to the **absolute** paths of `train/` and `val/`.
 
 ## Using the venv
 
@@ -18,5 +34,4 @@ cp .env.example .env         # adjust DATASET_ROOT
 ## Rules
 
 - Installed a new package? Update `requirements.txt` in the same commit, with an exact version (`package==x.y.z`).
-- After `git pull`, rerun `pip install -r requirements.txt` if `requirements.txt` changed.
-- PyTorch on Linux/Windows with a GPU: use the command from pytorch.org, but install the same version as in `requirements.txt`.
+

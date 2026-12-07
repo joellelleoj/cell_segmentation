@@ -1,59 +1,70 @@
+"""Coding Task DeepLearning."""
 import os
 from dotenv import load_dotenv
-import torchvision
 import torch
 from PIL import Image
+import torchvision.transforms.v2 as T
 
 load_dotenv()
 
 dataset_val_path = os.getenv('DATASET_VAL')
 dataset_train_path = os.getenv('DATASET_TRAIN')
 
-class dataset:
-        def __init__(self, root ):
-            self.dataset_root = root
-            if(os.path.isdir(self.dataset_root)): 
-                self.images_path = os.path.join(root, 'imgs')
-                self.mask_path = os.path.join(root, 'masks')    
-                self.createTensors()            
-            else: 
-                  raise Exception("Invald root path to your dataset. Maybe try an absolute path in your .env?")
-        #TO-DO: Override index operator
-        def __getitem__(self, index):
-             pass
 
-        def printDirectorys(self):
-              for x in [self.images_path, self.mask_path]:
-                for  root, dirs, files in os.walk(x):
-                    print(f"Files: {files}")    
-        
-        def createTensors(self): 
-            # images first
-            tmp_tensor = []
-            for i in os.walk(self.images_path):
-                 image = Image.open(os.path.join(self.images_path, i))
-                 tmp_tensor.append(torch.tensor(image))
-            image_tensor =  torch.stack(tmp_tensor, dim=0)
-                 
-            for j in os.walk(self.mask_path):
-                 mask = os.path.join(self.images_path, i)
+class Dataset:
+    """Loads images and masks from a root directory."""
+
+    def __init__(self, root):
+        self.dataset_root = root
+        if os.path.isdir(self.dataset_root):
+            self.images_path = os.path.join(root, 'imgs')
+            self.mask_path = os.path.join(root, 'masks')
+            image_tensor = self.create_tensors()
+            # if(runTests(images)):
+            print(image_tensor.shape)
+            print(image_tensor.dtype)
+
+        else:
+            raise AttributeError(
+                "Invald root path to your dataset. Maybe try an absolute path in your .env?")
+   
+    # TO-DO: Override index operator
+    def __getitem__(self, index):
+        """Return image and mask for the given index (not implemented yet)."""
+
+    def print_directories(self):
+        """Print the file names of both directories."""
+        for x in [self.images_path, self.mask_path]:
+            for _, _, files in os.walk(x):
+                print(f"Files: {files}")
+
+    def create_tensors(self):
+        """Load all images and stack them into one tensor."""
+        tmp_tensor = []
+        for _, _, fnames in os.walk(self.images_path):
+            for f in fnames:
+                image = Image.open(f)
+                to_tensor = T.ToTensor()
+                tmp_tensor.append(to_tensor(image))
+            image_tensor = torch.stack(tmp_tensor, dim=0)
+        return image_tensor
+
+    def run_tests(self):
+        """Placeholder for tests."""
+
+        # for j in os.walk(self.mask_path):
+        #      mask = os.path.join(self.images_path, i)
+
+       #
+        # Might be useful later
+        # torchvision.transforms.ToTensor(),
+        # torchvision.transforms.Normalize((0.1307,), (0.3081,)
 
 
-           # torch.toTensor(image)
-            # Might be useful later
-            # torchvision.transforms.ToTensor(),
-            # torchvision.transforms.Normalize((0.1307,), (0.3081,))
-            pass
-
-
-
-if __name__=='__main__':
+if __name__ == '__main__':
     # initialize dataset objects
-    dataset_train = dataset(dataset_train_path)
-    dataset_val = dataset(dataset_val_path)
-
-
-
+    dataset_train = Dataset(dataset_train_path)
+    dataset_val = Dataset(dataset_val_path)
 
 
 # Tasks data

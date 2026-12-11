@@ -21,51 +21,33 @@ class CellData(torch.utils.data.Dataset):
         if os.path.isdir(self.dataset_root):
             self.images_path = os.path.join(root, 'imgs')
             self.mask_path = os.path.join(root, 'masks')
-            self.image_tensor, self.mask_tensor = self.create_tensors()
+            # only remember the file names, load the data on access
+            self.img_files = sorted(os.listdir(self.images_path))
+            self.mask_files = sorted(os.listdir(self.mask_path))
+            assert len(self.img_files) == len(self.mask_files), (
+                f"{len(self.img_files)} images but {len(self.mask_files)} masks")
+            self.to_image = T.ToImage()
+            self.to_float = T.ToDtype(torch.float32, scale=True)
         else:
             raise AttributeError(
                 "Invald root path to your dataset. Maybe try an absolute path in your .env?")
+
     def __getitem__(self, index):
-        """Return image and mask for the given index."""
-        return self.image_tensor[index], self.mask_tensor[index]
+        """Load and return image (C, H, W) and mask (C, H, W) for the given index."""
+        with Image.open(os.path.join(self.images_path, self.img_files[index])) as image:
+            img = self.to_float(self.to_image(image))
+        mask = torch.from_numpy(np.load(os.path.join(self.mask_path, self.mask_files[index])))
+        mask = mask.permute(2, 0, 1).to(torch.float32)  # (H, W, C) -> (C, H, W)
+        return img, mask
 
     def __len__(self):
         """Return the number of samples."""
-        return self.image_tensor.shape[0]
+        return len(self.img_files)
 
     def print_directories(self):
         """Print the file names of both directories."""
-        for x in [self.images_path, self.mask_path]:
-            for _, _, files in os.walk(x):
-                print(f"Files: {files}")
-
-    def create_tensors(self):
-        """Load all images and masks into preallocated tensors."""
-        to_image = T.ToImage()
-        to_float = T.ToDtype(torch.float32, scale=True)
-
-        img_files = sorted(os.listdir(self.images_path))
-        mask_files = sorted(os.listdir(self.mask_path))
-        n = len(img_files)
-
-        # read shapes from the first sample
-        with Image.open(os.path.join(self.images_path, img_files[0])) as first_img:
-            img_shape = to_float(to_image(first_img)).shape  # (C, H, W)
-        h, w, c = np.load(os.path.join(self.mask_path, mask_files[0])).shape  # (H, W, C)
-
-        # allocate the final tensors once
-        image_tensor = torch.empty((n, *img_shape), dtype=torch.float32)
-        mask_tensor = torch.empty((n, c, h, w), dtype=torch.float32)
-
-        # fill them sample by sample
-        for i, f in enumerate(img_files):
-            with Image.open(os.path.join(self.images_path, f)) as image:
-                image_tensor[i] = to_float(to_image(image))
-        for i, f in enumerate(mask_files):
-            mask = torch.from_numpy(np.load(os.path.join(self.mask_path, f)))
-            mask_tensor[i] = mask.permute(2, 0, 1)  # (H, W, C) -> (C, H, W)
-
-        return image_tensor, mask_tensor
+        print(f"Images: {self.img_files}")
+        print(f"Masks: {self.mask_files}")
 
 
 def test_dataset(ds):
@@ -86,3 +68,5 @@ if __name__ == '__main__':
 
     test_dataset(dataset_train)
     test_dataset(dataset_val)
+
+    print(dataset_train[5])

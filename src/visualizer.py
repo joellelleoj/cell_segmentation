@@ -93,13 +93,13 @@ def main() -> None:
     import argparse
     import os
     from pathlib import Path
+    from .segmentation import CellData, dataset_train_path
+
 
     import numpy as np
     import torchvision.transforms.v2 as T
     from dotenv import load_dotenv
     from PIL import Image
-
-    # from .segmentation import Dataset
     
     load_dotenv()
     project_root = Path(os.environ["PROJECT_ROOT"])
@@ -117,16 +117,8 @@ def main() -> None:
     args = parser.parse_args()
     sample_id = args.id
 
-    # TODO: Replace manual image and mask loading with the dataset
-    # class from segmentation.py once its implementation is finalized.
-    image_path = dataset_train / "imgs" / f"img_{sample_id}.png"
-    mask_path = dataset_train / "masks" / f"mask_{sample_id}.npy"
-
-    with Image.open(image_path) as img:
-        image = T.ToImage()(img.convert("RGB"))
-    image = T.ToDtype(torch.float32, scale=True)(image)
-    mask = torch.from_numpy(np.load(mask_path))
-    mask = mask.to(torch.float32).permute(2, 0, 1)
+    dataset = CellData(dataset_train_path)
+    image, mask = dataset[args.id]
 
     fig = visualize_sample(image, mask)
 

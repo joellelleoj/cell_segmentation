@@ -26,7 +26,6 @@ class Dataset:
         else:
             raise AttributeError(
                 "Invald root path to your dataset. Maybe try an absolute path in your .env?")
-    # TO-DO: Override index operator
     def __getitem__(self, index):
         """Return image and mask for the given index."""
         return self.image_tensor[index], self.mask_tensor[index]

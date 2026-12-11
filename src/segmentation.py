@@ -61,12 +61,10 @@ def test_dataset(ds):
     print("All tests passed.")
 
 
-if __name__ == '__main__':
-    # initialize dataset objects
-    dataset_train = CellData(dataset_train_path)
-    dataset_val = CellData(dataset_val_path)
+# if __name__ == '__main__':
+#     # initialize dataset objects
+#     dataset_train = CellData(dataset_train_path)
+#     dataset_val = CellData(dataset_val_path)
 
-    test_dataset(dataset_train)
-    test_dataset(dataset_val)
-
-    print(dataset_train[5])
+#     test_dataset(dataset_train)
+#     test_dataset(dataset_val)

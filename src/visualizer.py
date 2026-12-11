@@ -1,6 +1,13 @@
+import argparse
+import os
+from pathlib import Path
+
 import matplotlib.pyplot as plt
 import torch
+from dotenv import load_dotenv
 from matplotlib.figure import Figure
+
+from .segmentation import CellData, test_dataset
 
 CLASS_LABELS = (
     "Neoplastic cells (cancer)",
@@ -90,17 +97,6 @@ def visualize_sample(image: torch.Tensor, mask: torch.Tensor) -> Figure:
 
 def main() -> None:
     """Load and visualize one training sample."""
-    import argparse
-    import os
-    from pathlib import Path
-    from .segmentation import CellData, dataset_train_path
-
-
-    import numpy as np
-    import torchvision.transforms.v2 as T
-    from dotenv import load_dotenv
-    from PIL import Image
-    
     load_dotenv()
     project_root = Path(os.environ["PROJECT_ROOT"])
     dataset_train = Path(os.environ["DATASET_TRAIN"])
@@ -117,9 +113,9 @@ def main() -> None:
     args = parser.parse_args()
     sample_id = args.id
 
-    dataset = CellData(dataset_train_path)
+    dataset = CellData(dataset_train)
+    test_dataset(dataset)
     image, mask = dataset[args.id]
-
     fig = visualize_sample(image, mask)
 
     output_dir = project_root / "outputs"

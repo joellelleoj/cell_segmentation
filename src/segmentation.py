@@ -40,25 +40,33 @@ class CellData(torch.utils.data.Dataset):
                 print(f"Files: {files}")
 
     def create_tensors(self):
-        """Load all images and stack them into one tensor."""
-        tmp_tensor_img = []
-        tmp_tensor_mask = []
+        """Load all images and masks into preallocated tensors."""
         to_image = T.ToImage()
         to_float = T.ToDtype(torch.float32, scale=True)
 
-        for _, _, fnames in os.walk(self.images_path):
-            for f in sorted(fnames):
-                image = Image.open(os.path.join(self.images_path, f))
-                tmp_tensor_img.append(to_float(to_image(image)))
-            image_tensor = torch.stack(tmp_tensor_img, dim=0)
-        for _, _, fnames in os.walk(self.mask_path):
-            for f in sorted(fnames):
-                mask_file = os.path.join(self.mask_path, f)
-                mask = torch.from_numpy(np.load(mask_file))
-                tmp_tensor_mask.append(mask.to(torch.float32))
-            mask_tensor = torch.stack(tmp_tensor_mask)
-            mask_tensor = mask_tensor.permute(0,3,1,2)
+        img_files = sorted(os.listdir(self.images_path))
+        mask_files = sorted(os.listdir(self.mask_path))
+        n = len(img_files)
+
+        # read shapes from the first sample
+        with Image.open(os.path.join(self.images_path, img_files[0])) as first_img:
+            img_shape = to_float(to_image(first_img)).shape  # (C, H, W)
+        h, w, c = np.load(os.path.join(self.mask_path, mask_files[0])).shape  # (H, W, C)
+
+        # allocate the final tensors once
+        image_tensor = torch.empty((n, *img_shape), dtype=torch.float32)
+        mask_tensor = torch.empty((n, c, h, w), dtype=torch.float32)
+
+        # fill them sample by sample
+        for i, f in enumerate(img_files):
+            with Image.open(os.path.join(self.images_path, f)) as image:
+                image_tensor[i] = to_float(to_image(image))
+        for i, f in enumerate(mask_files):
+            mask = torch.from_numpy(np.load(os.path.join(self.mask_path, f)))
+            mask_tensor[i] = mask.permute(2, 0, 1)  # (H, W, C) -> (C, H, W)
+
         return image_tensor, mask_tensor
+
 
 def test_dataset(ds):
     """Basic tests: length, return types and shapes."""

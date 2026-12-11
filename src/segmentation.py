@@ -30,7 +30,7 @@ class CellData(torch.utils.data.Dataset):
             self.to_float = T.ToDtype(torch.float32, scale=True)
         else:
             raise AttributeError(
-                "Invald root path to your dataset. Maybe try an absolute path in your .env?")
+                "Invald root path to your dataset.")
 
     def __getitem__(self, index):
         """Load and return image (C, H, W) and mask (C, H, W) for the given index."""

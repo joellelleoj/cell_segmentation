@@ -59,12 +59,3 @@ def test_dataset(ds):
     assert img.shape == (3, 256, 256)
     assert mask.shape == (6, 256, 256)
     print("All tests passed.")
-
-
-# if __name__ == '__main__':
-#     # initialize dataset objects
-#     dataset_train = CellData(dataset_train_path)
-#     dataset_val = CellData(dataset_val_path)
-
-#     test_dataset(dataset_train)
-#     test_dataset(dataset_val)

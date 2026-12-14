@@ -1,13 +1,6 @@
-import argparse
-import os
-from pathlib import Path
-
 import matplotlib.pyplot as plt
 import torch
-from dotenv import load_dotenv
 from matplotlib.figure import Figure
-
-from .segmentation import CellData, test_dataset
 
 CLASS_LABELS = (
     "Neoplastic cells (cancer)",
@@ -94,34 +87,3 @@ def visualize_sample(image: torch.Tensor, mask: torch.Tensor) -> Figure:
     axes[7].set_visible(False)
 
     return fig
-
-def main() -> None:
-    """Load and visualize one training sample."""
-    load_dotenv()
-    project_root = Path(os.environ["PROJECT_ROOT"])
-    dataset_train = Path(os.environ["DATASET_TRAIN"])
-    
-    parser = argparse.ArgumentParser(
-        description="Visualize an image and its segmentation masks."
-    )
-    parser.add_argument(
-        "--id",
-        type=int,
-        default=0,
-        help="ID of the sample to visualize (default: 0).",
-    )
-    args = parser.parse_args()
-    sample_id = args.id
-
-    dataset = CellData(dataset_train)
-    test_dataset(dataset)
-    image, mask = dataset[args.id]
-    fig = visualize_sample(image, mask)
-
-    output_dir = project_root / "outputs"
-    output_dir.mkdir(parents=True, exist_ok=True)
-    output_path = output_dir / f"visualization_{sample_id}.png"
-    fig.savefig(output_path, dpi=150, bbox_inches="tight")
-
-if __name__ == "__main__":
-    main()

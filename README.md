@@ -49,7 +49,7 @@ In `.env`, set `DATASET_TRAIN` and `DATASET_VAL` to the **absolute** paths of `t
 Run the following command from the project root to visualize a single image and its six segmentation masks:
 
 ```bash
-python -m src.visualizer --id 3
+python -m src.main --id 3
 ```
 
 The ID can be specified using `--id`. If no ID is provided, the default sample ID is `0`.

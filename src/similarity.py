@@ -1,16 +1,13 @@
-from torchvision.models import resnet50, ResNet50_Weights
-
-import torch.linalg as linalg
-import torch
 import os
-
 import types
-
-
-from src.dataset import CellData
 from pathlib import Path
 
-dataset_train = Path(os.environ["DATASET_TRAIN"])
+import numpy as np
+
+import torch
+from torchvision.models import resnet50, ResNet50_Weights
+
+from src.dataset import CellData
 
 
 def load_model():
@@ -18,12 +15,13 @@ def load_model():
     weights = ResNet50_Weights.DEFAULT
     model = resnet50(weights=weights)
     model._forward_impl = types.MethodType(new_forward_impl, model)
+    model.eval()
     preprocess = weights.transforms()
 
     return model, preprocess
 
 
-# adjust forward pass of ResNet (removed output layer  )
+# adjust forward pass of ResNet (removed output layer)
 def new_forward_impl(self, x: torch.Tensor) -> torch.Tensor:
     x = self.conv1(x)
     x = self.bn1(x)
@@ -41,28 +39,55 @@ def new_forward_impl(self, x: torch.Tensor) -> torch.Tensor:
     return x
 
 
-
-def similarity(pattern, candidates, batch_size=32):
-
-    model, preprocess = load_model()
-    model.eval()
-
-    # get ResNet result of pattern
+def similarity(pattern, candidates, model, preprocess, batch_size=32):
+    # ResNet features of the pattern: (1, 2048)
     with torch.no_grad():
         pattern_pred = model(preprocess(pattern).unsqueeze(0))
-    
-    candidate_preds = []
-    # get ResNet result for every candidate
-    for c in candidates: 
-        with torch.no_grad():
-            candidate_preds.append(model(preprocess(c).unsqueeze(0)))
 
-    # list of N tensors (1, 2048) -> one tensor (N, 2048)
+    # ResNet features of the candidates, one forward pass per batch
+    candidate_preds = []
+    for i in range(0, len(candidates), batch_size):
+        batch = candidates[i : i + batch_size]
+        # conversion from list of tensors to tensor necessary for model compatability
+        batch = torch.stack([preprocess(c) for c in batch])
+        with torch.no_grad():
+            candidate_preds.append(model(batch))  
+
+    # list of batch tensors (B, 2048) -> one tensor (N, 2048)
     candidate_preds = torch.cat(candidate_preds, dim=0)
+
+    # cosine similarity: (f(x_pattern) . f(x_cand,i)) / (||f(x_pattern)||_2 * ||f(x_cand,i)||_2)
+    f_pattern = pattern_pred[0]  # (2048,)
+    scores = []
+    for f_cand in candidate_preds:  # f_cand: (2048,)
+        score = torch.dot(f_pattern, f_cand) / (
+            torch.linalg.norm(f_pattern) * torch.linalg.norm(f_cand)
+        )
+        scores.append(score)
+
+    scores =torch.stack(scores) # list of N scalars -> (N,)
+
+    scores = torch.argsort(scores, dim=0, descending=True)
+    return  scores
 
 
 if __name__ == "__main__":
-    pass
+    dataset_train = Path(os.environ["DATASET_TRAIN"])
+    dataset = CellData(dataset_train)
+    candidates = []
+    model, preprocess = load_model()
+    pattern =  dataset[0][0]
+
+    for i in range (1,21):
+        candidates.append(dataset[i][0])
+
+    print(pattern.shape)
+    print(np.asarray(candidates).shape)
+    scores = similarity(
+         pattern, candidates, model, preprocess, batch_size=5
+     )
+
+    print(scores)
 
 
 # def score_indexedset(exemplar, model, preproc, simfct, indexset, ds, device):

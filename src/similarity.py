@@ -3,12 +3,12 @@ import types
 from pathlib import Path
 
 import numpy as np
-
+import torch.linalg 
 import torch
+import torchvision.transforms.v2 as T
 from torchvision.models import resnet50, ResNet50_Weights
 
 from src.dataset import CellData
-
 
 def load_model():
     # Activate and initalize pretrained model
@@ -16,7 +16,12 @@ def load_model():
     model = resnet50(weights=weights)
     model._forward_impl = types.MethodType(new_forward_impl, model)
     model.eval()
-    preprocess = weights.transforms()
+    # only the value normalization of the network's preprocessing:
+    # no resizing/cropping, images are already float tensors in [0, 1]
+    default_preprocess = weights.transforms()
+    preprocess = T.Normalize(
+        mean=default_preprocess.mean, std=default_preprocess.std
+    )
 
     return model, preprocess
 
@@ -39,7 +44,7 @@ def new_forward_impl(self, x: torch.Tensor) -> torch.Tensor:
     return x
 
 
-def similarity(pattern, candidates, model, preprocess, batch_size=32):
+def similarity(pattern, candidates, model, preprocess, batch_size=50):
     # ResNet features of the pattern: (1, 2048)
     with torch.no_grad():
         pattern_pred = model(preprocess(pattern).unsqueeze(0))
@@ -61,13 +66,12 @@ def similarity(pattern, candidates, model, preprocess, batch_size=32):
     scores = []
     for f_cand in candidate_preds:  # f_cand: (2048,)
         score = torch.dot(f_pattern, f_cand) / (
-            torch.linalg.norm(f_pattern) * torch.linalg.norm(f_cand)
+            torch.linalg.norm(f_pattern) * torch.linalg.norm(f_cand)  # pylint: disable=not-callable
         )
         scores.append(score)
 
     scores =torch.stack(scores) # list of N scalars -> (N,)
-
-    scores = torch.argsort(scores, dim=0, descending=True)
+    
     return  scores
 
 
@@ -86,9 +90,14 @@ if __name__ == "__main__":
     scores = similarity(
          pattern, candidates, model, preprocess, batch_size=5
      )
+    # create sorting tensor
+    scores_sorted_index = torch.argsort(scores, descending= True)
 
-    print(scores)
+    # list indexing needs python ints -> tensor of indices to list of ints
+    # (the list only holds references to the images, no copies)
+    candidates_sorted = [candidates[i] for i in scores_sorted_index.tolist()]
+    scores_sorted = scores[scores_sorted_index]
+
+    print(preprocess)
 
 
-# def score_indexedset(exemplar, model, preproc, simfct, indexset, ds, device):
-#     pass

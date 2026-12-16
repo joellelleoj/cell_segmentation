@@ -9,7 +9,8 @@ CLASS_LABELS = (
     "Dead cells",
     "Epithelial cells",
 )
-
+def ranking_routine(k, top = True):
+    pass
 
 def visualize_sample(image: torch.Tensor, mask: torch.Tensor) -> Figure:
     """Within a figure visualize an image and its 6 masks each in

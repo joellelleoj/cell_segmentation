@@ -61,7 +61,12 @@ def run_visualize(sample_id: int) -> None:
 
 
 def run_ranking_topk(
-    pattern_id: int, indexset: list[int], name: str, k: int = 5, top: bool = True
+    pattern_id: int,
+    indexset: list[int],
+    name: str,
+    k: int = 5,
+    top: bool = True,
+    device: str = "cpu",
 ) -> None:
     """Search the most (top) or least (bottom) similar images to a pattern.
 
@@ -72,10 +77,9 @@ def run_ranking_topk(
     pattern = dataset[pattern_id][0]  # (3, H, W)
 
     model, preprocess = load_model()
-    # !Change device if your machine supports a GPU!
     scores = score_indexedset(
         pattern.unsqueeze(0),  # (3, H, W) -> (1, 3, H, W)
-        model, preprocess, cosine_similarity, indexset, dataset, "cpu",
+        model, preprocess, cosine_similarity, indexset, dataset, device,
     )
 
     candidates = [dataset[i][0] for i in indexset]
@@ -121,6 +125,12 @@ def main() -> None:
         help="Ranking: number of images to show (default: 10).",
     )
     parser.add_argument(
+        "--device",
+        choices=["cpu", "cuda", "mps"],
+        default="cpu",
+        help="Ranking: device to run the model on (default: cpu).",
+    )
+    parser.add_argument(
         "--bottom",
         action="store_true",
         help="Ranking: show the least similar images instead of the most similar.",
@@ -130,13 +140,13 @@ def main() -> None:
     if args.candidates is None:
         run_visualize(args.id)
     else:
-        # offen: option für device Änderung?
         run_ranking_topk(
             args.pattern,
             CANDIDATE_SETS[args.candidates],
             args.candidates,
             k=args.k,
             top=not args.bottom,
+            device=args.device,
         )
 
 

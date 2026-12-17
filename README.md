@@ -74,6 +74,7 @@ python -m src.main --candidates color --bottom   # bottom 10
 | `--pattern` | ID of the search pattern. | `2045` |
 | `--k` | Number of ranked images to show. | `10` |
 | `--bottom` | Show the least similar images instead of the most similar. | off |
+| `--device` | Device to run the model on: `cpu`, `cuda` (NVIDIA GPU) or `mps` (Apple GPU). | `cpu` |
 
 Candidate sets (IDs refer to the training split, defined in `src/main.py`):
 

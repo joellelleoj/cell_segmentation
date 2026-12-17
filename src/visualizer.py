@@ -1,3 +1,5 @@
+import math
+
 import matplotlib.pyplot as plt
 import torch
 from matplotlib.figure import Figure
@@ -9,8 +11,75 @@ CLASS_LABELS = (
     "Dead cells",
     "Epithelial cells",
 )
-def ranking_routine(k, top = True):
-    pass
+def ranking_routine(k, pattern, candidates, scores, top=True):
+    scores_sorted_index = torch.argsort(scores, descending=top)
+    
+    # positions in the scores -> dataset indices (list indexing needs python ints)
+    indexset_sorted = [candidates[i] for i in scores_sorted_index.tolist()]
+    scores_sorted = scores[scores_sorted_index]
+
+    fig = visualize_ranking(candidates, )
+
+
+
+def visualize_ranking(images: torch.Tensor, pattern: torch.Tensor, scores: torch.Tensor, top) -> Figure:
+
+    if images.ndim != 4 or images.shape[1] != 3:
+        raise ValueError(f"Expected candidates shape (N, 3, H, W), got {tuple(images.shape)}")
+
+    if pattern.ndim != 3 or pattern.shape[0] != 3:
+        raise ValueError(f"Expected pattern shape (3, H, W), got {tuple(pattern.shape)}")
+
+    if images.shape[1:] != pattern.shape:
+        raise ValueError("Pattern and candidates must have the same shape (3, H, W).")
+
+    if len(images) != len(scores):
+        raise ValueError(
+            f"Number of images ({len(images)}) and scores ({len(scores)}) must match."
+        )
+
+    # changes tensors NCHW to NHWC numpy arrays for matplotlib
+    candidates_np = images.detach().cpu().permute(0,2, 3, 1).numpy()
+    pattern_np = pattern.detach().cpu().permute(1, 2, 0).numpy()
+
+
+    # create one figure with k + 1 positions.
+    ncols = 4
+    nrows = math.ceil((len(candidates_np ) + 1) / ncols)
+
+    fig, axes = plt.subplots(
+        ncols=ncols,
+        nrows=nrows,
+        figsize=(4 * ncols, 4 * nrows),
+        layout="constrained",
+    )
+    fig.suptitle(f"{'Top' if top else 'Bottom'} -k  k = {len(images)} ")
+
+    axes = axes.flatten()
+
+    # Visualize pattern
+    axes[0].imshow(pattern_np)
+    axes[0].set_title("Search Pattern")
+    axes[0].axis("off")
+
+
+    #Visualize images
+    for i in range(0,len(candidates_np)):
+        axes[i + 1].imshow(candidates_np[i])
+        axes[i + 1].set_title(f"Rank {i + 1} Score: {scores[i].item():.3f}")
+        axes[i + 1].axis("off")
+
+    # hide the unused axes (pattern + k candidates are used)
+    for ax in axes[len(candidates_np) + 1:]:
+        ax.set_visible(False)
+
+
+    return fig
+
+
+
+
+
 
 def visualize_sample(image: torch.Tensor, mask: torch.Tensor) -> Figure:
     """Within a figure visualize an image and its 6 masks each in

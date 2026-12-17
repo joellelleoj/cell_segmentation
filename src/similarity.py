@@ -82,22 +82,3 @@ def score_indexedset(
     return torch.stack(scores).cpu()  # list of N scalars -> (N,)
 
 
-if __name__ == "__main__":
-    dataset_train = Path(os.environ["DATASET_TRAIN"])
-    dataset = CellData(dataset_train)
-    model, preprocess = load_model()
-    pattern = dataset[0][0].unsqueeze(0)  # (C, H, W) -> (1, C, H, W)
-    indexset = list(range(1, 21))
-
-    scores = score_indexedset(
-        pattern, model, preprocess, cosine_similarity, indexset, dataset, "cpu",
-        batch_size=5,
-    )
-    # create sorting tensor
-    scores_sorted_index = torch.argsort(scores, descending=True)
-
-    # positions in the scores -> dataset indices (list indexing needs python ints)
-    indexset_sorted = [indexset[i] for i in scores_sorted_index.tolist()]
-    scores_sorted = scores[scores_sorted_index]
-    print(indexset_sorted)
-    print(scores_sorted)

@@ -59,6 +59,35 @@ The visualization is saved to:
 ${PROJECT_ROOT}/outputs/visualization_<id>.png
 ```
 
+## Phase 2: Similarity Search
+
+Rank a set of candidate images by their similarity to a search pattern (cosine similarity of pretrained ResNet-50 features). Run from the project root:
+
+```bash
+python -m src.main --candidates color            # top 10
+python -m src.main --candidates color --bottom   # bottom 10
+```
+
+| Argument | Description | Default |
+| --- | --- | --- |
+| `--candidates` | Candidate set: `color` or `spread`. Required for the ranking; without it, the Phase 1 visualization runs. | – |
+| `--pattern` | ID of the search pattern. | `2045` |
+| `--k` | Number of ranked images to show. | `10` |
+| `--bottom` | Show the least similar images instead of the most similar. | off |
+
+Candidate sets (IDs refer to the training split, defined in `src/main.py`):
+
+- `color`: images picked by color (pink/eosin, blue/hematoxylin, mostly white background)
+- `spread`: images spread evenly across the dataset
+
+Both sets contain the default pattern `2045` as a plausibility test: in the top ranking it must appear at rank 1 with a score of 1.0.
+
+The pretrained weights are downloaded on the first run. The ranking is saved to:
+
+```text
+${PROJECT_ROOT}/outputs/ranking_<candidates>_<top|bottom><k>_pattern<pattern>.png
+```
+
 ## Rules
 
 - Installed a new package? Update `requirements.txt` in the same commit, with an exact version (`package==x.y.z`).

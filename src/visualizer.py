@@ -14,11 +14,14 @@ CLASS_LABELS = (
 def ranking_routine(k, pattern, candidates, scores, top=True):
     scores_sorted_index = torch.argsort(scores, descending=top)
     
-    # positions in the scores -> dataset indices (list indexing needs python ints)
-    indexset_sorted = [candidates[i] for i in scores_sorted_index.tolist()]
+    # positions in the scores -> candidate images (list indexing needs python ints)
+    images_sorted = [candidates[i] for i in scores_sorted_index.tolist()]
     scores_sorted = scores[scores_sorted_index]
 
-    fig = visualize_ranking(candidates, )
+    fig = visualize_ranking(
+        torch.stack(images_sorted[:k]), pattern, scores_sorted[:k], top
+    )
+    return fig
 
 
 

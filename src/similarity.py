@@ -2,7 +2,6 @@ import os
 import types
 from pathlib import Path
 
-import numpy as np
 import torch.linalg 
 import torch
 import torchvision.transforms.v2 as T
@@ -44,60 +43,61 @@ def new_forward_impl(self, x: torch.Tensor) -> torch.Tensor:
     return x
 
 
-def similarity(pattern, candidates, model, preprocess, batch_size=50):
-    # ResNet features of the pattern: (1, 2048)
+def cosine_similarity(f_a, f_b):
+    """Cosine similarity of two feature vectors of shape (D,) -> scalar tensor."""
+    return torch.dot(f_a, f_b) / (
+        torch.linalg.norm(f_a) * torch.linalg.norm(f_b)  # pylint: disable=not-callable
+    )
+
+
+def score_indexedset(
+    exemplar, model, preproc, simfct, indexset, ds, device, *, batch_size=50
+):
+    """Score the dataset images at `indexset` against the exemplar.
+
+    exemplar:   4-tensor (1, C, H, W)
+    model:      network that maps a batch (B, C, H, W) to features (B, D)
+    preproc:    preprocessing of the network (no cropping/resizing)
+    simfct:     similarity of two feature vectors (D,), (D,) -> scalar
+    indexset:   list of ints for indexing into ds
+    ds:         dataset class, ds[i][0] is the image (C, H, W)
+    device:     device to run the model on
+    returns:    scores for indexset in the same order (unsorted), shape (N,)
+    """
+    model = model.to(device)
+    model.eval()
+
     with torch.no_grad():
-        pattern_pred = model(preprocess(pattern).unsqueeze(0))
+        # features of the exemplar: (1, D) -> (D,)
+        f_exemplar = model(preproc(exemplar).to(device))[0]
 
-    # ResNet features of the candidates, one forward pass per batch
-    candidate_preds = []
-    for i in range(0, len(candidates), batch_size):
-        batch = candidates[i : i + batch_size]
-        # conversion from list of tensors to tensor necessary for model compatability
-        batch = torch.stack([preprocess(c) for c in batch])
-        with torch.no_grad():
-            candidate_preds.append(model(batch))  
+        scores = []
+        for i in range(0, len(indexset), batch_size):
+            # load only the current batch from the dataset, not all images at once
+            batch = [ds[j][0] for j in indexset[i : i + batch_size]]
+            batch = torch.stack([preproc(img) for img in batch]).to(device)
+            f_batch = model(batch)  # (B, D)
+            scores.extend(simfct(f_exemplar, f_cand) for f_cand in f_batch)
 
-    # list of batch tensors (B, 2048) -> one tensor (N, 2048)
-    candidate_preds = torch.cat(candidate_preds, dim=0)
-
-    # cosine similarity: (f(x_pattern) . f(x_cand,i)) / (||f(x_pattern)||_2 * ||f(x_cand,i)||_2)
-    f_pattern = pattern_pred[0]  # (2048,)
-    scores = []
-    for f_cand in candidate_preds:  # f_cand: (2048,)
-        score = torch.dot(f_pattern, f_cand) / (
-            torch.linalg.norm(f_pattern) * torch.linalg.norm(f_cand)  # pylint: disable=not-callable
-        )
-        scores.append(score)
-
-    scores =torch.stack(scores) # list of N scalars -> (N,)
-    
-    return  scores
+    return torch.stack(scores).cpu()  # list of N scalars -> (N,)
 
 
 if __name__ == "__main__":
     dataset_train = Path(os.environ["DATASET_TRAIN"])
     dataset = CellData(dataset_train)
-    candidates = []
     model, preprocess = load_model()
-    pattern =  dataset[0][0]
+    pattern = dataset[0][0].unsqueeze(0)  # (C, H, W) -> (1, C, H, W)
+    indexset = list(range(1, 21))
 
-    for i in range (1,21):
-        candidates.append(dataset[i][0])
-
-    print(pattern.shape)
-    print(np.asarray(candidates).shape)
-    scores = similarity(
-         pattern, candidates, model, preprocess, batch_size=5
-     )
+    scores = score_indexedset(
+        pattern, model, preprocess, cosine_similarity, indexset, dataset, "cpu",
+        batch_size=5,
+    )
     # create sorting tensor
-    scores_sorted_index = torch.argsort(scores, descending= True)
+    scores_sorted_index = torch.argsort(scores, descending=True)
 
-    # list indexing needs python ints -> tensor of indices to list of ints
-    # (the list only holds references to the images, no copies)
-    candidates_sorted = [candidates[i] for i in scores_sorted_index.tolist()]
+    # positions in the scores -> dataset indices (list indexing needs python ints)
+    indexset_sorted = [indexset[i] for i in scores_sorted_index.tolist()]
     scores_sorted = scores[scores_sorted_index]
-
-    print(preprocess)
-
-
+    print(indexset_sorted)
+    print(scores_sorted)

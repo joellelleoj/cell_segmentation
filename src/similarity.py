@@ -1,10 +1,10 @@
 """Feature extraction with a pretrained ResNet50 and similarity scoring."""
 import types
 
-import torch.linalg
 import torch
+import torch.linalg
 import torchvision.transforms.v2 as T
-from torchvision.models import resnet50, ResNet50_Weights
+from torchvision.models import ResNet50_Weights, resnet50
 
 
 def load_model():

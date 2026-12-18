@@ -1,18 +1,11 @@
-"""Coding Task DeepLearning."""
 import os
+
+import numpy as np
 import torch
 import torch.utils.data
-from dotenv import load_dotenv
-from PIL import Image
 import torchvision.transforms.v2 as T
-import numpy as np
+from PIL import Image
 
-load_dotenv()
-
-dataset_val_path = os.getenv('DATASET_VAL')
-dataset_train_path = os.getenv('DATASET_TRAIN')
-
-# test related variables check for amount of images/masks
 
 class CellData(torch.utils.data.Dataset):
     """Loads images and masks from a directory."""

@@ -1,4 +1,5 @@
 # cell_segmentation
+
 By Ben Beckschäfer and Joelle Enkelmann
 
 ## Setup (Python 3.14)
@@ -32,6 +33,7 @@ All generated files are stored in subdirectories relative to `PROJECT_ROOT`.
 ## Dataset
 
 The dataset is not part of the repo (`dataset/` is git-ignored). Get it from the course materials and place it like this:
+
 ```
 dataset/
 ├── train/
@@ -59,6 +61,41 @@ The visualization is saved to:
 ${PROJECT_ROOT}/outputs/visualization_<id>.png
 ```
 
+## Phase 2: Similarity Search and Proxy Evaluation
+
+```bash
+python -m src.main --phase2
+```
+
+Performs the complete Phase 2 evaluation:
+
+- Loads the original pretrained ResNet-50 model.
+- Selects or loads 10 fixed search patches and 250 fixed candidates
+  from the validation dataset.
+- Ranks all candidates for each search patch using cosine similarity
+  of the extracted feature vectors.
+- Computes the six mask-based proxy measures for each search patch:
+  - Negative RMSE: top-5, top-20 and inverse-rank-weighted average.
+  - Chi-square kernel: top-5, top-20 and inverse-rank-weighted average.
+- Averages the six measures across all 10 search patches.
+- Generates top-10 and bottom-10 ranking visualizations for each
+  search patch.
+
+The averaged proxy measures are printed to the terminal. The complete rankings, cosine similarity scores, individual proxy measures and averaged measures are saved to a JSON file.
+
+### Outputs
+
+```text
+${PROJECT_ROOT}/outputs/
+├── phase2_eval_indices.json
+├── phase2_results.json
+├── phase2_top10_pattern<id>.png
+├── phase2_bottom10_pattern<id>.png
+└── ...
+```
+
+The evaluation indices are saved to `phase2_eval_indices.json` to ensure that the same search patches and candidates are used when evaluating the fine-tuned model in Phase 3.
+
 ## Phase 2: Similarity Search
 
 Rank a set of candidate images by their similarity to a search pattern (cosine similarity of pretrained ResNet-50 features). Run from the project root:
@@ -68,13 +105,13 @@ python -m src.main --candidates color            # top 10
 python -m src.main --candidates color --bottom   # bottom 10
 ```
 
-| Argument | Description | Default |
-| --- | --- | --- |
-| `--candidates` | Candidate set: `color` or `spread`. Required for the ranking; without it, the Phase 1 visualization runs. | – |
-| `--pattern` | ID of the search pattern. | `2045` |
-| `--k` | Number of ranked images to show. | `10` |
-| `--bottom` | Show the least similar images instead of the most similar. | off |
-| `--device` | Device to run the model on: `cpu`, `cuda` (NVIDIA GPU) or `mps` (Apple GPU). | `cpu` |
+| Argument       | Description                                                                                               | Default |
+| -------------- | --------------------------------------------------------------------------------------------------------- | ------- |
+| `--candidates` | Candidate set: `color` or `spread`. Required for the ranking; without it, the Phase 1 visualization runs. | –       |
+| `--pattern`    | ID of the search pattern.                                                                                 | `2045`  |
+| `--k`          | Number of ranked images to show.                                                                          | `10`    |
+| `--bottom`     | Show the least similar images instead of the most similar.                                                | off     |
+| `--device`     | Device to run the model on: `cpu`, `cuda` (NVIDIA GPU) or `mps` (Apple GPU).                              | `cpu`   |
 
 Candidate sets (IDs refer to the training split, defined in `src/main.py`):
 

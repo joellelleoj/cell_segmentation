@@ -1,11 +1,11 @@
 """Coding Task DeepLearning."""
-import os 
+import os
 import torch
 import torch.utils.data
 from dotenv import load_dotenv
 from PIL import Image
 import torchvision.transforms.v2 as T
-import numpy as np  
+import numpy as np
 
 load_dotenv()
 
@@ -59,12 +59,3 @@ def test_dataset(ds):
     assert img.shape == (3, 256, 256)
     assert mask.shape == (6, 256, 256)
     print("All tests passed.")
-
-
-# if __name__ == '__main__':
-#     # initialize dataset objects
-#     dataset_train = CellData(dataset_train_path)
-#     dataset_val = CellData(dataset_val_path)
-
-#     test_dataset(dataset_train)
-#     test_dataset(dataset_val)

@@ -49,7 +49,7 @@ In `.env`, set `DATASET_TRAIN` and `DATASET_VAL` to the **absolute** paths of `t
 Run the following command from the project root to visualize a single image and its six segmentation masks:
 
 ```bash
-python -m src.visualizer --id 3
+python -m src.main --id 3
 ```
 
 The ID can be specified using `--id`. If no ID is provided, the default sample ID is `0`.
@@ -57,6 +57,36 @@ The visualization is saved to:
 
 ```text
 ${PROJECT_ROOT}/outputs/visualization_<id>.png
+```
+
+## Phase 2: Similarity Search
+
+Rank a set of candidate images by their similarity to a search pattern (cosine similarity of pretrained ResNet-50 features). Run from the project root:
+
+```bash
+python -m src.main --candidates color            # top 10
+python -m src.main --candidates color --bottom   # bottom 10
+```
+
+| Argument | Description | Default |
+| --- | --- | --- |
+| `--candidates` | Candidate set: `color` or `spread`. Required for the ranking; without it, the Phase 1 visualization runs. | – |
+| `--pattern` | ID of the search pattern. | `2045` |
+| `--k` | Number of ranked images to show. | `10` |
+| `--bottom` | Show the least similar images instead of the most similar. | off |
+| `--device` | Device to run the model on: `cpu`, `cuda` (NVIDIA GPU) or `mps` (Apple GPU). | `cpu` |
+
+Candidate sets (IDs refer to the training split, defined in `src/main.py`):
+
+- `color`: images picked by color (pink/eosin, blue/hematoxylin, mostly white background)
+- `spread`: images spread evenly across the dataset
+
+Both sets contain the default pattern `2045` as a plausibility test: in the top ranking it must appear at rank 1 with a score of 1.0.
+
+The pretrained weights are downloaded on the first run. The ranking is saved to:
+
+```text
+${PROJECT_ROOT}/outputs/ranking_<candidates>_<top|bottom><k>_pattern<pattern>.png
 ```
 
 ## Rules

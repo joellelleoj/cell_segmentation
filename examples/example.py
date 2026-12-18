@@ -1,4 +1,7 @@
+# pylint: disable-all
 #adapted from https://github.com/pytorch/examples/blob/master/mnist/main.py
+
+
 
 import numpy as np
 

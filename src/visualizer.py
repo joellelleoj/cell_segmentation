@@ -1,3 +1,4 @@
+"""Visualization of samples with their masks and of similarity rankings."""
 import math
 
 import matplotlib.pyplot as plt
@@ -11,9 +12,20 @@ CLASS_LABELS = (
     "Dead cells",
     "Epithelial cells",
 )
+
+
 def ranking_routine(k, pattern, candidates, scores, top=True):
+    """Sort the candidates by score and visualize the k best (top) or worst ones.
+
+    k:          number of candidates to show
+    pattern:    search pattern (3, H, W)
+    candidates: list of candidate images, each (3, H, W)
+    scores:     scores of the candidates in the same order, shape (N,)
+    top:        True for the highest scores, False for the lowest
+    returns:    matplotlib figure
+    """
     scores_sorted_index = torch.argsort(scores, descending=top)
-    
+
     # positions in the scores -> candidate images (list indexing needs python ints)
     images_sorted = [candidates[i] for i in scores_sorted_index.tolist()]
     scores_sorted = scores[scores_sorted_index]
@@ -25,8 +37,17 @@ def ranking_routine(k, pattern, candidates, scores, top=True):
 
 
 
-def visualize_ranking(images: torch.Tensor, pattern: torch.Tensor, scores: torch.Tensor, top) -> Figure:
+def visualize_ranking(
+    images: torch.Tensor, pattern: torch.Tensor, scores: torch.Tensor, top
+) -> Figure:
+    """Show the pattern followed by the ranked images with their scores.
 
+    images:     ranked images (N, 3, H, W)
+    pattern:    search pattern (3, H, W)
+    scores:     scores of the images in the same order, shape (N,)
+    top:        only used for the title (Top/Bottom)
+    returns:    matplotlib figure
+    """
     if images.ndim != 4 or images.shape[1] != 3:
         raise ValueError(f"Expected candidates shape (N, 3, H, W), got {tuple(images.shape)}")
 
@@ -67,8 +88,8 @@ def visualize_ranking(images: torch.Tensor, pattern: torch.Tensor, scores: torch
 
 
     #Visualize images
-    for i in range(0,len(candidates_np)):
-        axes[i + 1].imshow(candidates_np[i])
+    for i, candidate in enumerate(candidates_np):
+        axes[i + 1].imshow(candidate)
         axes[i + 1].set_title(f"Rank {i + 1} Score: {scores[i].item():.3f}")
         axes[i + 1].axis("off")
 
@@ -86,7 +107,7 @@ def visualize_ranking(images: torch.Tensor, pattern: torch.Tensor, scores: torch
 
 def visualize_sample(image: torch.Tensor, mask: torch.Tensor) -> Figure:
     """Within a figure visualize an image and its 6 masks each in
-    separate subplots with its corresponding class label. 
+    separate subplots with its corresponding class label.
 
     Parameters
     ----------
@@ -104,17 +125,17 @@ def visualize_sample(image: torch.Tensor, mask: torch.Tensor) -> Figure:
     """
     if image.ndim != 3 or image.shape[0] != 3:
         raise ValueError(f"Expected image shape (3, H, W), got {tuple(image.shape)}")
-    
+
     if mask.ndim != 3 or mask.shape[0] != 6:
         raise ValueError(f"Expected mask shape (6, H, W), got {tuple(mask.shape)}")
 
     if image.shape[1:] != mask.shape[1:]:
         raise ValueError("Image and mask must have the same spatial dimensions.")
-    
+
     # changes tensors CHW to HWC numpy arrays for matplotlib
     image_np = image.detach().cpu().permute(1, 2, 0).numpy()
     mask_np = mask.detach().cpu().numpy()
-    
+
     # create one figure with eight subplot positions.
     fig, axes = plt.subplots(
         nrows=2,
@@ -123,12 +144,12 @@ def visualize_sample(image: torch.Tensor, mask: torch.Tensor) -> Figure:
         layout="constrained",
     )
     axes = axes.flatten()
-    
+
     # visualize original image
     axes[0].imshow(image_np)
     axes[0].set_title("Original image")
     axes[0].axis("off")
-    
+
     # visualize binary background mask
     axes[6].imshow(
         mask_np[5] > 0,
@@ -139,9 +160,9 @@ def visualize_sample(image: torch.Tensor, mask: torch.Tensor) -> Figure:
     )
     axes[6].set_title("Background [5]")
     axes[6].axis("off")
-    
+
     cmap = plt.get_cmap("plasma").with_extremes(under="white")
-    
+
     for class_id, class_label in enumerate(CLASS_LABELS):
         ax = axes[class_id + 1]
         class_mask = mask_np[class_id]

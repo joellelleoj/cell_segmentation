@@ -1,19 +1,24 @@
-import os
+"""Feature extraction with a pretrained ResNet50 and similarity scoring."""
 import types
-from pathlib import Path
 
-import torch.linalg 
+import torch.linalg
 import torch
 import torchvision.transforms.v2 as T
 from torchvision.models import resnet50, ResNet50_Weights
 
-from src.dataset import CellData
 
 def load_model():
-    # Activate and initalize pretrained model
+    """Load a pretrained ResNet50 without its output layer.
+
+    returns:    (model, preprocess); the model maps (B, C, H, W) to features (B, D),
+                preprocess only normalizes the values (no resizing/cropping)
+    """
     weights = ResNet50_Weights.DEFAULT
     model = resnet50(weights=weights)
-    model._forward_impl = types.MethodType(new_forward_impl, model)
+    # intentionally replace the forward pass so the classification layer is skipped
+    model._forward_impl = types.MethodType(  # pylint: disable=protected-access
+        new_forward_impl, model
+    )
     model.eval()
     # only the value normalization of the network's preprocessing:
     # no resizing/cropping, images are already float tensors in [0, 1]
@@ -25,8 +30,8 @@ def load_model():
     return model, preprocess
 
 
-# adjust forward pass of ResNet (removed output layer)
 def new_forward_impl(self, x: torch.Tensor) -> torch.Tensor:
+    """Forward pass of ResNet without the output layer: (B, C, H, W) -> (B, D)."""
     x = self.conv1(x)
     x = self.bn1(x)
     x = self.relu(x)
@@ -50,7 +55,7 @@ def cosine_similarity(f_a, f_b):
     )
 
 
-def score_indexedset(
+def score_indexedset(  # pylint: disable=too-many-arguments,too-many-positional-arguments
     exemplar, model, preproc, simfct, indexset, ds, device, *, batch_size=50
 ):
     """Score the dataset images at `indexset` against the exemplar.
@@ -80,5 +85,3 @@ def score_indexedset(
             scores.extend(simfct(f_exemplar, f_cand) for f_cand in f_batch)
 
     return torch.stack(scores).cpu()  # list of N scalars -> (N,)
-
-

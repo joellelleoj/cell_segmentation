@@ -1,16 +1,14 @@
+"""Entry point: visualize a sample or rank candidate images by similarity."""
 import argparse
 import os
 from pathlib import Path
 
+import matplotlib.pyplot as plt
 from dotenv import load_dotenv
 
 from src.dataset import CellData, test_dataset
-import matplotlib.pyplot as plt
-
-from src.visualizer import visualize_sample, ranking_routine
-from src.similarity import score_indexedset
-from src.similarity import load_model
-from src.similarity import cosine_similarity
+from src.similarity import cosine_similarity, load_model, score_indexedset
+from src.visualizer import ranking_routine, visualize_sample
 
 
 project_root = Path(os.environ["PROJECT_ROOT"])
@@ -60,10 +58,11 @@ def run_visualize(sample_id: int) -> None:
     fig.savefig(output_path, dpi=150, bbox_inches="tight")
 
 
-def run_ranking_topk(
+def run_ranking_topk(  # pylint: disable=too-many-arguments
     pattern_id: int,
     indexset: list[int],
     name: str,
+    *,
     k: int = 5,
     top: bool = True,
     device: str = "cpu",
@@ -94,6 +93,7 @@ def run_ranking_topk(
 
 
 def main() -> None:
+    """Parse the command line arguments and run the selected task."""
     load_dotenv()
 
     parser = argparse.ArgumentParser(

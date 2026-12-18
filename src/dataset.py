@@ -1,11 +1,11 @@
 """Coding Task DeepLearning."""
-import os 
+import os
 import torch
 import torch.utils.data
 from dotenv import load_dotenv
 from PIL import Image
 import torchvision.transforms.v2 as T
-import numpy as np  
+import numpy as np
 
 load_dotenv()
 

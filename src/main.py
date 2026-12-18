@@ -9,7 +9,7 @@ import torch
 from dotenv import load_dotenv
 
 from src.dataset import CellData, test_dataset
-from src.proxy_evaluation import evaluate_proxy, rank_indexedset, select_eval_indices
+from src.proxy_evaluation import evaluate_proxy, select_eval_indices
 from src.similarity import cosine_similarity, load_model, score_indexedset
 from src.visualizer import ranking_routine, visualize_ranking, visualize_sample
 
@@ -116,6 +116,8 @@ def save_rankings(
     k: int,
 ) -> None:
     """Visualize top-k and bottom-k of an existing ranking."""
+    output_dir = project_root / "outputs"
+    output_dir.mkdir(parents=True, exist_ok=True)
     pattern = ds[pattern_id][0]
     k = min(k, len(ranked_indices))
 
@@ -138,8 +140,6 @@ def save_rankings(
 
         kind = "top" if top else "bottom"
 
-        output_dir = project_root / "outputs"
-        output_dir.mkdir(parents=True, exist_ok=True)
         output_path = (
             output_dir
             / f"{name}_{kind}{k}_pattern{pattern_id}.png"
@@ -250,8 +250,8 @@ def main() -> None:
     parser.add_argument(
         "--k",
         type=int,
-        default=10,
-        help="Number of ranked images to visualize (default: 10)."
+        default=5,
+        help="Number of ranked images to visualize (default: 5)."
     )
     parser.add_argument(
         "--device",

@@ -46,6 +46,7 @@ class CellData(torch.utils.data.Dataset):
 def test_dataset(ds):
     """Basic tests: length, return types and shapes."""
     img, mask = ds[0]
+    assert len(ds) == len(ds.img_files) == len(ds.mask_files)
     assert len(ds) > 0
     assert isinstance(img, torch.Tensor)
     assert isinstance(mask, torch.Tensor)

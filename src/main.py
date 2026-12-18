@@ -75,7 +75,7 @@ def run_ranking_topk(  # pylint: disable=too-many-arguments
     dataset: CellData,
     project_root: Path,
     *,
-    k: int = 5,
+    k: int = 10,
     top: bool = True,
     device: str = "cpu",
 ) -> None:
@@ -250,8 +250,8 @@ def main() -> None:
     parser.add_argument(
         "--k",
         type=int,
-        default=5,
-        help="Number of ranked images to visualize (default: 5)."
+        default=10,
+        help="Number of ranked images to visualize (default: 10)."
     )
     parser.add_argument(
         "--device",

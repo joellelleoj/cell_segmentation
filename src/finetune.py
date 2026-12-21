@@ -11,12 +11,19 @@ from pathlib import Path
 from dotenv import load_dotenv
 import torch
 
+# mask channels 0-4: cell classes, each pixel holds a cell instance id (0 = no cell),
+# channel 5: background (0/1). Only the first three classes are used for fine-tuning.
+NUM_PRESENCE_CLASSES = 3
 
-def classes_present(sample):
-    _image, mask = sample
 
+def presence_labels(mask):
+    """0-1 presence label per class: 1 if at least one pixel of the class is in the mask.
+
+    mask:       (C, H, W) tensor with C >= NUM_PRESENCE_CLASSES
+    returns:    float32 tensor (NUM_PRESENCE_CLASSES,)
+    """
     # (3, H, W) -> (3,), bool -> float32 (BCE with logits needs float targets)
-    return torch.any(mask[:3], dim=(1, 2)).to(torch.float32)
+    return torch.any(mask[:NUM_PRESENCE_CLASSES], dim=(1, 2)).to(torch.float32)
 
 if __name__ == "__main__":
     load_dotenv()
@@ -26,16 +33,10 @@ if __name__ == "__main__":
     dataset_train = dataset_root / "train"
     dataset_val = dataset_root / "val"
 
-    dataset = CellData(dataset_train)
+    ds_train = CellData(dataset_train)
     ds_val = CellData(dataset_val)
 
-    labels = classes_present(dataset[0])
+    _image, mask = ds_train[0]
+    labels = presence_labels(mask)
 
     print(labels, labels.dtype)
-  
-    
-    
-
-
-
-

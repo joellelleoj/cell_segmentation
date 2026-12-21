@@ -11,15 +11,12 @@ from pathlib import Path
 from dotenv import load_dotenv
 import torch
 
-def experiment(sample):
-    _image, mask = sample
-    classes = []
-    for channel in mask:  # mask: (6, H, W) -> channel: (H, W)
-        classes.append(torch.unique(channel))
-    return classes
 
-def fineTuneGT(rw):
-    pass
+def classes_present(sample):
+    _image, mask = sample
+
+    # (3, H, W) -> (3,), bool -> float32 (BCE with logits needs float targets)
+    return torch.any(mask[:3], dim=(1, 2)).to(torch.float32)
 
 if __name__ == "__main__":
     load_dotenv()
@@ -32,8 +29,12 @@ if __name__ == "__main__":
     dataset = CellData(dataset_train)
     ds_val = CellData(dataset_val)
 
-    for c, values in enumerate(experiment(dataset[0])):
-        print(f"channel {c}: {values}")
+    labels = classes_present(dataset[0])
+
+    print(labels, labels.dtype)
+  
+    
+    
 
 
 

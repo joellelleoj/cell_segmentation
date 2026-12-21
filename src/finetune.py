@@ -5,6 +5,8 @@
 # – fine-tuning layers: the top-layer and at least one trainable layer further below. If you got
 # enough memory, you can train all layers but we do not require this.
 
+from torch import nn
+
 from src.dataset import CellData, test_dataset
 import os
 from pathlib import Path
@@ -25,6 +27,19 @@ def presence_labels(mask):
     # (3, H, W) -> (3,), bool -> float32 (BCE with logits needs float targets)
     return torch.any(mask[:NUM_PRESENCE_CLASSES], dim=(1, 2)).to(torch.float32)
 
+
+def presence_loss(logits, labels):
+    """Sum of binary cross entropies with logits over the classes, mean over the batch.
+
+    logits:     (B, NUM_PRESENCE_CLASSES) raw network outputs (no sigmoid)
+    labels:     (B, NUM_PRESENCE_CLASSES) float32 0-1 presence labels
+    returns:    scalar tensor ()
+    """
+    criterion = nn.BCEWithLogitsLoss(reduction="none")
+    losses = criterion(logits, labels)  # (B, C): one loss per image and class
+    per_image = losses.sum(dim=1)       # (B, C) -> (B,): sum over classes
+    return per_image.mean()             # (B,) -> (): mean over the batch
+
 if __name__ == "__main__":
     load_dotenv()
     project_root = Path(os.environ["PROJECT_ROOT"])
@@ -39,4 +54,10 @@ if __name__ == "__main__":
     _image, mask = ds_train[0]
     labels = presence_labels(mask)
 
-    print(labels, labels.dtype)
+    test_logits =  torch.randn(4,3).to(torch.float32)
+    test_labels = torch.tensor([[0., 1., 1.],
+                                [1., 1., 1.],
+                                [0., 0., 1.],
+                                [1., 0., 0.]], dtype=torch.float32)  # (4, 3) like the logits
+    loss = presence_loss(test_logits, test_labels)
+    print(loss, loss.shape)

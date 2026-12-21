@@ -12,7 +12,7 @@ import os
 from pathlib import Path
 from dotenv import load_dotenv
 import torch
-
+from src.similarity import load_model
 # mask channels 0-4: cell classes, each pixel holds a cell instance id (0 = no cell),
 # channel 5: background (0/1). Only the first three classes are used for fine-tuning.
 NUM_PRESENCE_CLASSES = 3
@@ -38,7 +38,10 @@ def presence_loss(logits, labels):
     criterion = nn.BCEWithLogitsLoss(reduction="none")
     losses = criterion(logits, labels)  # (B, C): one loss per image and class
     per_image = losses.sum(dim=1)       # (B, C) -> (B,): sum over classes
-    return per_image.mean()             # (B,) -> (): mean over the batch
+    return per_image.mean()    # (B,) -> (): mean over the batch
+
+def layers():
+    pass
 
 if __name__ == "__main__":
     load_dotenv()
@@ -61,3 +64,6 @@ if __name__ == "__main__":
                                 [1., 0., 0.]], dtype=torch.float32)  # (4, 3) like the logits
     loss = presence_loss(test_logits, test_labels)
     print(loss, loss.shape)
+    model, preprocess = load_model()
+
+    print(model.fc.in_features)

@@ -1,10 +1,4 @@
-# – Fine-tuning groundtruth: 0-1 presence labels for the first three classes, as multilabel
-# classification. Class c has label 1 if the image has at least one pixel belonging to class c.
-# This can be derived easily from the mask.
-# – Fine-tuning loss: a sum of binary cross entropies with logits over the 3 classes.
-# – fine-tuning layers: the top-layer and at least one trainable layer further below. If you got
-# enough memory, you can train all layers but we do not require this.
-
+import copy
 import os
 from pathlib import Path
 
@@ -12,14 +6,32 @@ import torch
 from dotenv import load_dotenv
 from torch import nn
 
-from src.dataset import CellData, test_dataset
+from src.dataset import CellData
 from src.similarity import load_model
 
-# mask channels 0-4: cell classes, each pixel holds a cell instance id (0 = no cell),
-# channel 5: background (0/1). Only the first three classes are used for fine-tuning.
+
 NUM_PRESENCE_CLASSES = 3
+BATCH_SIZE = 16
+LEARNING_RATE = 1e-4  # small: fine-tuning should only nudge the pretrained weights
+NUM_EPOCHS = 5        # task: 5-10 epochs
+DEVICE = "mps"        # Apple M1; "cuda" on the NVIDIA machine
 
+class CellDataLabels(torch.utils.data.Dataset):
+    """Wraps a CellData dataset and replaces each mask by its presence labels.
 
+    base:       CellData, base[i] is (image (3, H, W), mask (C, H, W))
+    item i:     (image (3, H, W), labels float32 (NUM_PRESENCE_CLASSES,))
+    """
+    def __init__(self, base):
+        self.base = base                      
+
+    def __len__(self):
+        return len(self.base)                
+
+    def __getitem__(self, index):
+        image, mask = self.base[index]       
+        return image, presence_labels(mask)         
+    
 def presence_labels(mask):
     """0-1 presence label per class: 1 if at least one pixel of the class is in the mask.
 
@@ -42,6 +54,67 @@ def presence_loss(logits, labels):
     per_image = losses.sum(dim=1)       # (B, C) -> (B,): sum over classes
     return per_image.mean()    # (B,) -> (): mean over the batch
 
+def train_epoch(classifier, loader_train, preprocess, optimizer, device,
+                criterion=presence_loss, log_every=20):
+    """Train the classifier for one epoch over loader_train.
+
+    classifier:     PresenceClassifier, already on `device`
+    loader_train:   DataLoader of (images (B, 3, H, W), labels (B, NUM_PRESENCE_CLASSES))
+    preprocess:     normalization from load_model(), same as in Phase 2
+    optimizer:      optimizer over the trainable parameters of the classifier
+    device:         device to train on
+    criterion:      loss(logits, labels) -> scalar
+    returns:        list of the loss of every batch (floats)
+    """
+    classifier.train()
+
+    losses = []
+    for batch_idx, (images, labels) in enumerate(loader_train):
+        images = preprocess(images).to(device)
+        labels = labels.to(device)
+
+        optimizer.zero_grad()                 # reset accumulated gradients
+        logits = classifier(images)           # (B, NUM_PRESENCE_CLASSES)
+        loss = criterion(logits, labels)
+        loss.backward()                       # compute new gradients
+        optimizer.step()                      # update the trainable parameters
+
+        losses.append(loss.item())            # float, detached from the graph
+        if batch_idx % log_every == 0:
+            print(f"  batch {batch_idx:4d}/{len(loader_train)}  loss {loss.item():.4f}")
+
+    return losses
+
+def evaluate(classifier, loader_val, preprocess, device, criterion=presence_loss):
+    """Mean loss of the classifier over loader_val, without training.
+
+    classifier:     PresenceClassifier, already on `device`
+    loader_val:     DataLoader of (images (B, 3, H, W), labels (B, NUM_PRESENCE_CLASSES))
+    preprocess:     normalization from load_model(), same as in Phase 2
+    device:         device to evaluate on
+    criterion:      loss(logits, labels) -> scalar
+    returns:        mean loss per image over the whole loader (float)
+    """
+    classifier.eval()  # BatchNorm uses its running statistics
+
+    with torch.no_grad():  # no gradients needed, saves memory and time
+        num_images = 0
+        mean_loss = 0.0
+        for images, labels in loader_val:
+            images = preprocess(images).to(device)
+            labels = labels.to(device)
+
+            logits = classifier(images)
+            loss = criterion(logits, labels).item()
+
+            # running mean weighted by batch size (the last batch can be smaller)
+            batch_size = labels.shape[0]
+            mean_loss = (mean_loss * num_images + loss * batch_size) / (num_images + batch_size)
+            num_images += batch_size
+
+    return mean_loss
+
+
 def count_parameters(model):
     """Count the parameters of a model.
 
@@ -54,6 +127,46 @@ def count_parameters(model):
         if p.requires_grad:
             trainable += p.numel()
     return total, trainable
+
+def train_model(classifier, loader_train, loader_val, preprocess, optimizer, device,
+                num_epochs=NUM_EPOCHS):
+    """Fine-tune for num_epochs and keep the weights of the epoch with the lowest val loss.
+
+    classifier:     PresenceClassifier, already on `device`
+    loader_train:   DataLoader for training (shuffled)
+    loader_val:     DataLoader for validation (not shuffled)
+    preprocess:     normalization from load_model()
+    optimizer:      optimizer over the trainable parameters, created once before training
+    device:         device to train on
+    num_epochs:     number of epochs
+    returns:        (best_epoch, best_val_loss, best_weights, history);
+                    best_weights is a state_dict of the classifier,
+                    history a list of {"epoch", "train_loss", "val_loss"} per epoch
+    """
+    best_val_loss = float("inf")
+    best_epoch = -1
+    best_weights = None
+    history = []
+
+    for epoch in range(num_epochs):
+        print(f"Epoch {epoch + 1}/{num_epochs}")
+
+        batch_losses = train_epoch(classifier, loader_train, preprocess, optimizer, device)
+        train_loss = sum(batch_losses) / len(batch_losses)
+        val_loss = evaluate(classifier, loader_val, preprocess, device)
+
+        history.append({"epoch": epoch + 1, "train_loss": train_loss, "val_loss": val_loss})
+        print(f"  train loss {train_loss:.4f}  val loss {val_loss:.4f}")
+
+        # loss: lower is better
+        if val_loss < best_val_loss:
+            # deepcopy: state_dict() only references the live tensors, which keep changing
+            best_weights = copy.deepcopy(classifier.state_dict())
+            best_val_loss = val_loss
+            best_epoch = epoch + 1
+            print(f"  new best val loss at epoch {best_epoch}")
+
+    return best_epoch, best_val_loss, best_weights, history
 
 
 class PresenceClassifier(nn.Module):
@@ -73,48 +186,53 @@ class PresenceClassifier(nn.Module):
         features = self.backbone(x)    # (B, 3, H, W) -> (B, D)
         return self.head(features)     # (B, D) -> (B, NUM_PRESENCE_CLASSES)
 
-if __name__ == "__main__":
+def trainable_layers():
+    
+def run_finetune(device=DEVICE):
+    """Build the model, fine-tune it and return it with the best weights loaded.
+
+    returns:    (classifier, preprocess, history)
+    """
     load_dotenv()
-    project_root = Path(os.environ["PROJECT_ROOT"])
     dataset_root = Path(os.environ["DATASET_ROOT"])
 
-    dataset_train = dataset_root / "train"
-    dataset_val = dataset_root / "val"
+    ds_train = CellData(dataset_root / "train")
+    ds_val = CellData(dataset_root / "val")
 
-    ds_train = CellData(dataset_train)
-    ds_val = CellData(dataset_val)
+    # batches of (images (B, 3, H, W), labels (B, NUM_PRESENCE_CLASSES))
+    loader_train = torch.utils.data.DataLoader(
+        CellDataLabels(ds_train), batch_size=BATCH_SIZE, shuffle=True
+    )
+    loader_val = torch.utils.data.DataLoader(
+        CellDataLabels(ds_val), batch_size=BATCH_SIZE, shuffle=False
+    )
 
-    _image, mask = ds_train[0]
-    labels = presence_labels(mask)
+    # backbone: freeze everything, then unfreeze the blocks that are fine-tuned
+    backbone, preprocess = load_model()
+    backbone.requires_grad_(False)
+    backbone.layer4.requires_grad_(True)
+    backbone.layer3.requires_grad_(True)
 
-    test_logits =  torch.randn(4,3).to(torch.float32)
-    test_labels = torch.tensor([[0., 1., 1.],
-                                [1., 1., 1.],
-                                [0., 0., 1.],
-                                [1., 0., 0.]], dtype=torch.float32)  # (4, 3) like the logits
-    loss = presence_loss(test_logits, test_labels)
-    print(loss, loss.shape)
-    model, preprocess = load_model()
-
-    print(model.fc.in_features)
-    # finetune layers
-    total, trainable = count_parameters(model)
+    # backbone + new head (trainable by default)
+    classifier = PresenceClassifier(backbone).to(device)
+    total, trainable = count_parameters(classifier)
     print(f"parameters: {total:,} total, {trainable:,} trainable")
 
-    # freeze all parameters of the model
-    model.requires_grad_(False)  # sets requires_grad=False on every parameter
-    total, trainable = count_parameters(model)
-    print(f"after freezing: {total:,} total, {trainable:,} trainable")
-    
-    model.layer4.requires_grad_(True)      # der letzte Block, selbst ein nn.Module
-    model.layer3.requires_grad_(True)
-    total, trainable = count_parameters(model)
+    # optimizer gets exactly the parameters that are not frozen (layer3, layer4, head)
+    trainable_params = [p for p in classifier.parameters() if p.requires_grad]
+    optimizer = torch.optim.Adam(trainable_params, lr=LEARNING_RATE)
 
-    print(f"after defrost: {total:,} total, {trainable:,} trainable")
-    classifier = PresenceClassifier(model)  # new head is trainable by default
-    total, trainable = count_parameters(classifier)
-    print(f"with head: {total:,} total, {trainable:,} trainable")
+    val_before = evaluate(classifier, loader_val, preprocess, device)
+    print(f"val loss before training: {val_before:.4f}")
 
-    images = torch.stack([ds_train[i][0] for i in range(4)])  # (4, 3, H, W)
-    logits = classifier(preprocess(images))
-    print(logits.shape)
+    best_epoch, best_val_loss, best_weights, history = train_model(
+        classifier, loader_train, loader_val, preprocess, optimizer, device
+    )
+    print(f"best epoch {best_epoch} with val loss {best_val_loss:.4f}")
+
+    classifier.load_state_dict(best_weights)
+    return classifier, preprocess, history
+
+
+if __name__ == "__main__":
+    run_finetune()

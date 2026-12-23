@@ -1,4 +1,4 @@
-"""Entry point: visualize a sample or rank candidate images by similarity."""
+"""Entry point: visualize a sample, rank candidate images by similarity or fine-tune."""
 import argparse
 import json
 import os
@@ -9,6 +9,7 @@ import torch
 from dotenv import load_dotenv
 
 from src.dataset import CellData, test_dataset
+from src.finetune import NUM_EPOCHS, TRAINABLE_BLOCKS, run_finetune
 from src.proxy_evaluation import evaluate_proxy, select_eval_indices
 from src.similarity import cosine_similarity, load_model, score_indexedset
 from src.visualizer import ranking_routine, visualize_ranking, visualize_sample
@@ -217,7 +218,7 @@ def run_proxy(
 def main() -> None:
     """Parse the command line arguments and run the selected task."""
     parser = argparse.ArgumentParser(
-        description="Visualize an image with its masks, or rank candidate images."
+        description="Visualize an image with its masks, rank candidate images, or fine-tune."
     )
     # phase 1: visualize one sample
     parser.add_argument(
@@ -239,6 +240,11 @@ def main() -> None:
         action="store_true",
         help="Run the complete Phase 2 proxy evaluation.",
     )
+    mode.add_argument(
+        "--phase3",
+        action="store_true",
+        help="Fine-tune the network on the presence labels (Phase 3).",
+    )
 
     # Phase 2 parameters
     parser.add_argument(
@@ -259,6 +265,22 @@ def main() -> None:
         default="cpu",
         help="Computation device (default: cpu)."
     )
+    # Phase 3 parameters
+    parser.add_argument(
+        "--epochs",
+        type=int,
+        default=NUM_EPOCHS,
+        help=f"Number of fine-tuning epochs (default: {NUM_EPOCHS}).",
+    )
+    parser.add_argument(
+        "--trainable-blocks",
+        nargs="+",
+        default=list(TRAINABLE_BLOCKS),
+        help=(
+            "ResNet blocks trained besides the head, e.g. layer4 or layer3 layer4; "
+            f"'all' trains the whole backbone (default: {' '.join(TRAINABLE_BLOCKS)})."
+        ),
+    )
     parser.add_argument(
         "--bottom",
         action="store_true",
@@ -271,6 +293,8 @@ def main() -> None:
         parser.error("--k must be positive.")
     if args.bottom and args.candidates is None:
         parser.error("--bottom requires --candidates.")
+    if args.epochs <= 0:
+        parser.error("--epochs must be positive.")
     
     load_dotenv()
     if not os.getenv("PROJECT_ROOT") or not os.getenv("DATASET_ROOT"):
@@ -299,6 +323,21 @@ def main() -> None:
             preproc=preproc,
             device=args.device,
             k=args.k,
+        )
+
+    elif args.phase3:
+        # "all" alone means: train the whole backbone
+        if args.trainable_blocks == ["all"]:
+            trainable_blocks = "all"
+        else:
+            trainable_blocks = tuple(args.trainable_blocks)
+
+        run_finetune(
+            CellData(dataset_train),
+            CellData(dataset_val),
+            device=args.device,
+            num_epochs=args.epochs,
+            trainable_blocks=trainable_blocks,
         )
 
     elif args.candidates is None:

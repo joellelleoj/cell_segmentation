@@ -1,12 +1,8 @@
 import copy
-import os
-from pathlib import Path
 
 import torch
-from dotenv import load_dotenv
 from torch import nn
 
-from src.dataset import CellData
 from src.similarity import load_model
 
 
@@ -14,7 +10,8 @@ NUM_PRESENCE_CLASSES = 3
 BATCH_SIZE = 16
 LEARNING_RATE = 1e-4  # small: fine-tuning should only nudge the pretrained weights
 NUM_EPOCHS = 5        # task: 5-10 epochs
-DEVICE = "mps"        # Apple M1; "cuda" on the NVIDIA machine
+# ResNet blocks trained besides the head; "all" = nothing frozen
+TRAINABLE_BLOCKS = ("layer3", "layer4")
 
 class CellDataLabels(torch.utils.data.Dataset):
     """Wraps a CellData dataset and replaces each mask by its presence labels.
@@ -186,19 +183,37 @@ class PresenceClassifier(nn.Module):
         features = self.backbone(x)    # (B, 3, H, W) -> (B, D)
         return self.head(features)     # (B, D) -> (B, NUM_PRESENCE_CLASSES)
 
-def trainable_layers():
-    
-def run_finetune(device=DEVICE):
+def set_trainable_blocks(backbone, trainable_blocks=TRAINABLE_BLOCKS):
+    """Freeze the backbone except for the given blocks (changes the backbone in place).
+
+    backbone:           model from load_model()
+    trainable_blocks:   "all" to train the whole backbone, or names of top-level blocks,
+                        e.g. ("layer4",) or ("layer3", "layer4")
+    """
+    if trainable_blocks == "all":
+        backbone.requires_grad_(True)
+        return
+
+    # the task needs at least one layer below the head
+    if len(trainable_blocks) == 0:
+        raise ValueError("trainable_blocks must name at least one block or be 'all'")
+
+    backbone.requires_grad_(False)
+    for name in trainable_blocks:
+        getattr(backbone, name).requires_grad_(True)  # typo in a name -> AttributeError
+
+
+def run_finetune(ds_train, ds_val, device, *, num_epochs=NUM_EPOCHS,
+                 trainable_blocks=TRAINABLE_BLOCKS):
     """Build the model, fine-tune it and return it with the best weights loaded.
 
-    returns:    (classifier, preprocess, history)
+    ds_train:           CellData of the training split
+    ds_val:             CellData of the validation split
+    device:             device to train on
+    num_epochs:         number of epochs
+    trainable_blocks:   see set_trainable_blocks
+    returns:            (classifier, preprocess, history)
     """
-    load_dotenv()
-    dataset_root = Path(os.environ["DATASET_ROOT"])
-
-    ds_train = CellData(dataset_root / "train")
-    ds_val = CellData(dataset_root / "val")
-
     # batches of (images (B, 3, H, W), labels (B, NUM_PRESENCE_CLASSES))
     loader_train = torch.utils.data.DataLoader(
         CellDataLabels(ds_train), batch_size=BATCH_SIZE, shuffle=True
@@ -207,18 +222,16 @@ def run_finetune(device=DEVICE):
         CellDataLabels(ds_val), batch_size=BATCH_SIZE, shuffle=False
     )
 
-    # backbone: freeze everything, then unfreeze the blocks that are fine-tuned
+    # backbone: freeze everything except the blocks that are fine-tuned
     backbone, preprocess = load_model()
-    backbone.requires_grad_(False)
-    backbone.layer4.requires_grad_(True)
-    backbone.layer3.requires_grad_(True)
+    set_trainable_blocks(backbone, trainable_blocks)
 
     # backbone + new head (trainable by default)
     classifier = PresenceClassifier(backbone).to(device)
     total, trainable = count_parameters(classifier)
     print(f"parameters: {total:,} total, {trainable:,} trainable")
 
-    # optimizer gets exactly the parameters that are not frozen (layer3, layer4, head)
+    # optimizer gets exactly the parameters that are not frozen (chosen blocks + head)
     trainable_params = [p for p in classifier.parameters() if p.requires_grad]
     optimizer = torch.optim.Adam(trainable_params, lr=LEARNING_RATE)
 
@@ -226,13 +239,10 @@ def run_finetune(device=DEVICE):
     print(f"val loss before training: {val_before:.4f}")
 
     best_epoch, best_val_loss, best_weights, history = train_model(
-        classifier, loader_train, loader_val, preprocess, optimizer, device
+        classifier, loader_train, loader_val, preprocess, optimizer, device,
+        num_epochs=num_epochs,
     )
     print(f"best epoch {best_epoch} with val loss {best_val_loss:.4f}")
 
     classifier.load_state_dict(best_weights)
     return classifier, preprocess, history
-
-
-if __name__ == "__main__":
-    run_finetune()

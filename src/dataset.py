@@ -37,19 +37,17 @@ class CellData(torch.utils.data.Dataset):
         """Return the number of samples."""
         return len(self.img_files)
 
-    def print_directories(self):
-        """Print the file names of both directories."""
-        print(f"Images: {self.img_files}")
-        print(f"Masks: {self.mask_files}")
-
 
 def test_dataset(ds):
     """Basic tests: length, return types and shapes."""
-    img, mask = ds[0]
-    assert len(ds) == len(ds.img_files) == len(ds.mask_files)
     assert len(ds) > 0
+    assert len(ds) == len(ds.img_files) == len(ds.mask_files)
+    img, mask = ds[0]
+
     assert isinstance(img, torch.Tensor)
     assert isinstance(mask, torch.Tensor)
     assert img.shape == (3, 256, 256)
     assert mask.shape == (6, 256, 256)
+    assert img.dtype == torch.float32
+    assert mask.dtype == torch.float32
     print("All tests passed.")

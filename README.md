@@ -1,131 +1,119 @@
-# cell_segmentation
+# Cell Segmentation
 
 By Ben Beckschäfer and Joelle Enkelmann
 
-## Setup (Python 3.14)
+## Setup
+
+From the project root, create and activate a Python virtual environment, install the dependencies and copy the environment-file template:
 
 ```bash
 python3 -m venv .venv
-source .venv/bin/activate    # Windows: .venv\Scripts\activate
+source .venv/bin/activate
 pip install -r requirements.txt
 cp example.env .env
 ```
 
-- Activate the virtual environment in every new terminal.
-- Deactivate it using `deactivate`.
-- VS Code: select the `.venv` interpreter via "Python: Select Interpreter".
-
-## Configuration
-
-Set the following two absolute paths in `.env`:
+Set the following two absolute paths in `.env`. The dataset root is the directory containing both splits, not an individual split directory.
 
 ```dotenv
-PROJECT_ROOT="Your absolute path to the project root"
-DATASET_ROOT="Your absolute path to the dataset"
-
-# Dataset splits
-DATASET_TRAIN=${DATASET_ROOT}/train
-DATASET_VAL=${DATASET_ROOT}/val
+PROJECT_ROOT=/absolute/path/to/this/project
+DATASET_ROOT=/absolute/path/to/dataset
 ```
 
-All generated files are stored in subdirectories relative to `PROJECT_ROOT`.
-
-## Dataset
-
-The dataset is not part of the repo (`dataset/` is git-ignored). Get it from the course materials and place it like this:
+Expected dataset structure:
 
 ```
-dataset/
+DATASET_ROOT/
 ├── train/
-│   ├── imgs/
-│   └── masks/
+│   ├── imgs/      # PNG images
+│   └── masks/     # NumPy mask files (.npy)
 └── val/
     ├── imgs/
     └── masks/
 ```
 
-In `.env`, set `DATASET_TRAIN` and `DATASET_VAL` to the **absolute** paths of `train/` and `val/`.
+## Execution
 
-## Phase 1: Dataset and Visualization
+- All commands must be executed from the project root and run `src/main.py`.
+- The computation device defaults to CPU and can optionally be specified using `--device cpu`, `--device cuda` or `--device mps`.
+- All generated files are stored under `PROJECT_ROOT/outputs/` in phase-specific directories.
+- Pretrained weights are cached under `PROJECT_ROOT/models/torch` and the selected fine-tuned model is stored under `PROJECT_ROOT/models`.
 
-Run the following command from the project root to visualize a single image and its six segmentation masks:
+### Phase 1: Visualization
+
+To visualize a single image and its six segmentation masks from the training dataset, run:
 
 ```bash
-python -m src.main --id 3
+python -m src.main --phase1 3
 ```
 
-The ID can be specified using `--id`. If no ID is provided, the default sample ID is `0`.
-The visualization is saved to:
+The optional argument specifies the dataset index and defaults to 0:
 
-```text
-${PROJECT_ROOT}/outputs/visualization_<id>.png
+```bash
+python -m src.main --phase1
 ```
 
-## Phase 2: Similarity Search and Proxy Evaluation
+The resulting visualization is saved to `phase1/visualization_<id>.png`.
+
+### Phase 2: Similarity Search and Proxy Evaluation
+
+To perform the complete phase 2 evaluation, run:
 
 ```bash
 python -m src.main --phase2
 ```
 
-Performs the complete Phase 2 evaluation:
+1. Loads the original pretrained ResNet50 model (if not cached).
+2. Selects or loads 10 search patches and 250 candidates from the validation dataset. The selected indices are saved in `phase2/eval_indices.json` and reused in Phase 3.
+3. Ranks the 250 candidates for each search patch by descending cosine similarity.
+4. Computes the 6 proxy measures for each ranking and averages them across the 10 search patches. The complete rankings, cosine similarity scores, individual proxy measures and averaged proxy measures are saved in `phase2/results.json`. The 6 averaged proxy measures are printed to the terminal.
+5. Generates top-k and bottom-k ranking visualizations for each search patch, saved as `phase2/top<k>_pattern<ID>.png` and `phase2/bottom<k>_pattern<ID>.png`.
 
-- Loads the original pretrained ResNet-50 model.
-- Selects or loads 10 fixed search patches and 250 fixed candidates
-  from the validation dataset.
-- Ranks all candidates for each search patch using cosine similarity
-  of the extracted feature vectors.
-- Computes the six mask-based proxy measures for each search patch:
-  - Negative RMSE: top-5, top-20 and inverse-rank-weighted average.
-  - Chi-square kernel: top-5, top-20 and inverse-rank-weighted average.
-- Averages the six measures across all 10 search patches.
-- Generates top-10 and bottom-10 ranking visualizations for each
-  search patch.
-
-The averaged proxy measures are printed to the terminal. The complete rankings, cosine similarity scores, individual proxy measures and averaged measures are saved to a JSON file.
-
-### Outputs
-
-```text
-${PROJECT_ROOT}/outputs/
-├── phase2_eval_indices.json
-├── phase2_results.json
-├── phase2_top10_pattern<id>.png
-├── phase2_bottom10_pattern<id>.png
-└── ...
-```
-
-The evaluation indices are saved to `phase2_eval_indices.json` to ensure that the same search patches and candidates are used when evaluating the fine-tuned model in Phase 3.
-
-## Phase 2: Similarity Search
-
-Rank a set of candidate images by their similarity to a search pattern (cosine similarity of pretrained ResNet-50 features). Run from the project root:
+Additional plausibility tests can be executed to evaluate the visual consistency of the similarity rankings for a single search pattern. They do not compute proxy measures.
 
 ```bash
-python -m src.main --candidates color            # top 10
-python -m src.main --candidates color --bottom   # bottom 10
+python -m src.main --candidates color           # top 10
+python -m src.main --candidates color --bottom  # bottom 10
+python -m src.main --candidates spread          # top 10
+python -m src.main --candidates spread --bottom # bottom 10
 ```
 
-| Argument       | Description                                                                                               | Default |
-| -------------- | --------------------------------------------------------------------------------------------------------- | ------- |
-| `--candidates` | Candidate set: `color` or `spread`. Required for the ranking; without it, the Phase 1 visualization runs. | –       |
-| `--pattern`    | ID of the search pattern.                                                                                 | `2045`  |
-| `--k`          | Number of ranked images to show.                                                                          | `10`    |
-| `--bottom`     | Show the least similar images instead of the most similar.                                                | off     |
-| `--device`     | Device to run the model on: `cpu`, `cuda` (NVIDIA GPU) or `mps` (Apple GPU).                              | `cpu`   |
+| Parameter      | Description                                                            | Default  |
+| -------------- | ---------------------------------------------------------------------- | -------- |
+| `--candidates` | Candidate set: `color` or `spread`. Required for the ranking.          | –        |
+| `--pattern ID` | Dataset index of the search pattern.                                   | `2045`   |
+| `--k K`        | Number of candidates displayed in each ranking figure.                 | `10`     |
+| `--bottom`     | Display the least similar candidates instead of the most similar ones. | disabled |
 
-Candidate sets (IDs refer to the training split, defined in `src/main.py`):
+The parameters `--k` can also be used with `--phase2`. Changing it only affects the visualizations. The candidate sets are defined in `src/main.py` and contain indices from the validation dataset:
 
 - `color`: images picked by color (pink/eosin, blue/hematoxylin, mostly white background)
 - `spread`: images spread evenly across the dataset
 
-Both sets contain the default pattern `2045` as a plausibility test: in the top ranking it must appear at rank 1 with a score of 1.0.
+Both sets contain the default pattern `2045`. The plausibility figures are saved in `phase2/color/` and `phase2/spread/`, respectively.
 
-The pretrained weights are downloaded on the first run. The ranking is saved to:
+### Phase 3: Fine-tuning and Re-evaluation
 
-```text
-${PROJECT_ROOT}/outputs/ranking_<candidates>_<top|bottom><k>_pattern<pattern>.png
+SHA-256: b060ffc8ded06521597295c16e46ed7c6616ff44516feb072c5dfe097b484061
+
+To execute reproduction routine, run:
+
+```bash
+python -m src.main --reproduce
 ```
 
-## Rules
+Required files are `models/finetuned_resnet50.pt`, `outputs/phase3/reference_logits.pt` and the same validation split. Mean and maximum of the 100 distances are printed and saved in `phase3/reproduction.json`.
 
-- Installed a new package? Update `requirements.txt` in the same commit, with an exact version (`package==x.y.z`).
+To compute search ranking, the 6 measures and the visuliazation of top and bottom ranking using the finetuned mode, run:
+
+```bash
+python -m src.main --reevaluate
+```
+
+Required files are `models/finetuned_resnet50.pt`, `outputs/phase2/eval_indices.json` and `outputs/phase2/results.json`.
+
+Additionally, to measure accuracy on 100 validation images and save the original logits to create `outputs/phase3/accuracy.json` and `outputs/phase3/reference_logits.pt`, run:
+
+```bash
+python -m src.main --accuracy
+```

@@ -3,8 +3,7 @@ import copy
 import torch
 from torch import nn
 
-from src.similarity import load_model
-
+from .similarity import load_model
 
 NUM_PRESENCE_CLASSES = 3
 BATCH_SIZE = 16
@@ -246,3 +245,23 @@ def run_finetune(ds_train, ds_val, device, *, num_epochs=NUM_EPOCHS,
 
     classifier.load_state_dict(best_weights)
     return classifier, preprocess, history
+
+
+def load_finetuned_model(model_path, device="cpu"):
+    """Load a previously fine-tuned presence classifier."""
+
+    backbone, preprocess = load_model(pretrained=False)
+
+    classifier = PresenceClassifier(backbone)
+
+    state_dict = torch.load(
+        model_path,
+        map_location="cpu",
+        weights_only=True,
+    )
+
+    classifier.load_state_dict(state_dict)
+    classifier = classifier.to(device)
+    classifier.eval()
+
+    return classifier, preprocess

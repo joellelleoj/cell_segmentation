@@ -5,7 +5,7 @@ from pathlib import Path
 import torch
 
 from .dataset import CellData
-from .similarity import cosine_similarity, score_indexedset
+from .similarity import rank_indexedset
 
 
 def pixel_fractions(mask: torch.Tensor) -> torch.Tensor:
@@ -17,7 +17,7 @@ def neg_rmse(pattern: torch.Tensor, candidate: torch.Tensor) -> torch.Tensor:
     difference = pattern[..., :5] - candidate[..., :5]
     return -difference.square().mean(dim=-1).sqrt()
     
-def chi2_kernel(pattern: torch.Tensor, candidate: torch.Tensor, width: float=1.0):
+def chi2_kernel(pattern: torch.Tensor, candidate: torch.Tensor, width: float=1.0) -> torch.Tensor:
     """Chi-square kernel over classes 0, 1 and 2, works also for candidate batches"""
     x = pattern[..., :3]
     y = candidate[..., :3]
@@ -75,9 +75,9 @@ def select_eval_indices(
     project_root: Path,
 ) -> tuple[list[int], list[int]]:
     """Select eligible search patches and candidates."""
-    output_dir = Path(project_root) / "outputs"
+    output_dir = Path(project_root) / "outputs" / "phase2"
     output_dir.mkdir(parents=True, exist_ok=True)
-    output_path = output_dir / "phase2_eval_indices.json"
+    output_path = output_dir / "eval_indices.json"
     
     if output_path.exists():
         print("Loading saved evaluation indices.", flush=True)
@@ -94,6 +94,9 @@ def select_eval_indices(
             raise ValueError("Invalid number of saved candidates.")
 
         indices = queries + candidates
+        
+        if any(not isinstance(i, int) or not 0 <= i < len(ds) for i in indices):
+            raise ValueError("Saved evaluation indices are invalid.")
         
         if len(set(indices)) != len(indices):
             raise ValueError("Duplicate or overlapping indices.")
@@ -137,38 +140,6 @@ def select_eval_indices(
     print(f"Saved evaluation indices to {output_path}", flush=True)
 
     return query_indices, candidate_indices
-
-def rank_indexedset(
-    pattern: torch.Tensor,
-    indexset: list[int],
-    ds: CellData,
-    *,
-    model,
-    preproc,
-    device: str,
-) -> tuple[torch.Tensor, torch.Tensor]:
-    """Return dataset indices and cosine scores in descending order."""
-    if not indexset:
-        raise ValueError("Expected at least one candidate.")
-
-    scores = score_indexedset(
-        pattern.unsqueeze(0),
-        model,
-        preproc,
-        cosine_similarity,
-        indexset,
-        ds,
-        device,
-    )
-    if scores.shape != (len(indexset),):
-        raise ValueError("Expected one score per candidate.")
-    if not torch.isfinite(scores).all():
-        raise ValueError("Non-finite similarity scores.")
-
-    order = torch.argsort(scores, descending=True, stable=True)
-    indices = torch.tensor(indexset, dtype=torch.long, device=scores.device)
-    return indices[order].cpu(), scores[order].cpu()
-
 
 def evaluate_proxy(
     ds: CellData,

@@ -1,4 +1,3 @@
-"""Feature extraction with a pretrained ResNet50 and similarity scoring."""
 import types
 
 import torch
@@ -6,15 +5,21 @@ import torch.linalg
 import torchvision.transforms.v2 as T
 from torchvision.models import ResNet50_Weights, resnet50
 
+from .dataset import CellData
 
-def load_model():
-    """Load a pretrained ResNet50 without its output layer.
 
-    returns:    (model, preprocess); the model maps (B, C, H, W) to features (B, D),
-                preprocess only normalizes the values (no resizing/cropping)
+def load_model(*, pretrained: bool = True):
+    """Create a ResNet50 feature extractor, optionally with pretrained weights.
+
+    The original classification layer is retained but bypassed during
+    the forward pass.
+
+    Returns:
+        model: ResNet50 mapping (B, 3, H, W) to (B, 2048) feature vectors.
+        preprocess: Image normalization without resizing or cropping.
     """
     weights = ResNet50_Weights.DEFAULT
-    model = resnet50(weights=weights)
+    model = resnet50(weights=weights if pretrained else None)
     # intentionally replace the forward pass so the classification layer is skipped
     model._forward_impl = types.MethodType(  # pylint: disable=protected-access
         new_forward_impl, model
@@ -85,3 +90,35 @@ def score_indexedset(  # pylint: disable=too-many-arguments,too-many-positional-
             scores.extend(simfct(f_exemplar, f_cand) for f_cand in f_batch)
 
     return torch.stack(scores).cpu()  # list of N scalars -> (N,)
+
+
+def rank_indexedset(
+    pattern: torch.Tensor,
+    indexset: list[int],
+    ds: CellData,
+    *,
+    model,
+    preproc,
+    device: str,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Return dataset indices and cosine scores in descending order."""
+    if not indexset:
+        raise ValueError("Expected at least one candidate.")
+
+    scores = score_indexedset(
+        pattern.unsqueeze(0),
+        model,
+        preproc,
+        cosine_similarity,
+        indexset,
+        ds,
+        device,
+    )
+    if scores.shape != (len(indexset),):
+        raise ValueError("Expected one score per candidate.")
+    if not torch.isfinite(scores).all():
+        raise ValueError("Non-finite similarity scores.")
+
+    order = torch.argsort(scores, descending=True, stable=True)
+    indices = torch.tensor(indexset, dtype=torch.long, device=scores.device)
+    return indices[order].cpu(), scores[order].cpu()

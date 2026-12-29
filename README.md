@@ -104,7 +104,7 @@ python -m src.main --reproduce
 
 Required files are `models/finetuned_resnet50.pt`, `outputs/phase3/reference_logits.pt` and the same validation split. Mean and maximum of the 100 distances are printed and saved in `phase3/reproduction.json`.
 
-To compute search ranking, the 6 measures and the visuliazation of top and bottom ranking using the finetuned mode, run:
+To compute search ranking, the 6 measures and the visualization of top and bottom ranking using the finetuned model, run:
 
 ```bash
 python -m src.main --reevaluate

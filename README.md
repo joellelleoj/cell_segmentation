@@ -94,7 +94,17 @@ Both sets contain the default pattern `2045`. The plausibility figures are saved
 
 ### Phase 3: Fine-tuning and Re-evaluation
 
+The fine-tuned model (98 MB) can be downloaded here and must be saved as `models/finetuned_resnet50.pt`:
+
+<https://github.com/joellelleoj/cell_segmentation/raw/730d101/models/finetuned_resnet50.pt>
+
 SHA-256: b060ffc8ded06521597295c16e46ed7c6616ff44516feb072c5dfe097b484061
+
+The training code can be run with the following command. It is not needed for the steps below and **overwrites** the submitted model, after which the checksum and the reference logits no longer match:
+
+```bash
+python -m src.main --finetune
+```
 
 To execute reproduction routine, run:
 
